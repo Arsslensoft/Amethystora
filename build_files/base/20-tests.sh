@@ -544,6 +544,8 @@ test -x /usr/bin/dbus-run-session
 grep -q '"Open safely")" /usr/libexec/amethystora-open-safely$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 ame --show apps open-safely >/dev/null
 bash /ctx/build_files/shared/test-open-safely.sh
+# A package file and a definition are shown as they are, whatever their names and text say
+bash /ctx/build_files/shared/test-package-files.sh
 
 # Known vulnerabilities: off as shipped, its unit skipped while off, the comparison against a made-up list
 test -x /usr/libexec/amethystora-advisories
@@ -2718,6 +2720,9 @@ bash /ctx/build_files/shared/test-usb.sh
 # build may make a network namespace, their filters with real packets. Off as shipped, and a password for every way of
 # loosening them but the ten-minute login page.
 bash /ctx/build_files/shared/test-net-tunnel.sh
+# The port a WireGuard tunnel sends from is read with it: without it the tunnel's own packets are kept in
+command -v wg >/dev/null
+grep -qx 'ExecStartPost=-+/usr/bin/systemctl --no-block try-restart amethystora-net-hold.service' /usr/lib/systemd/system/systemd-resolved.service.d/50-amethystora-net-hold.conf
 for unit in amethystora-net-hold amethystora-tunnel-early amethystora-lookalike-hold; do
     systemd-analyze verify --man=no --recursive-errors=no "/usr/lib/systemd/system/${unit}.service"
     systemctl is-enabled "${unit}.service" 2>/dev/null | grep -x enabled >/dev/null && false
@@ -2734,7 +2739,7 @@ for action in ET.parse("/usr/share/polkit-1/actions/org.amethystora.nethold.poli
     notes = {a.get("key"): a.text for a in action.findall("annotate")}
     assert defaults.find("allow_any").text == "no" and defaults.find("allow_inactive").text == "no", action.get("id")
     got[notes["org.freedesktop.policykit.exec.argv1"]] = defaults.find("allow_active").text
-assert got == {"pause": "yes", "off": "auth_admin", "pin-off": "auth_admin", "pin-again": "auth_admin", "lookalike-allow": "auth_admin"}, got
+assert got == {"pause": "yes", "pause-again": "auth_admin", "off": "auth_admin", "pin-off": "auth_admin", "pin-again": "auth_admin", "lookalike-allow": "auth_admin"}, got
 PY
 bash /ctx/build_files/shared/test-disk-health.sh
 # The name looked up is the one NetworkManager's own connectivity check asks, read from its address, and none while that check is off
@@ -3097,6 +3102,8 @@ command -v fwupdmgr >/dev/null
 # os-release, and no out-of-tree driver but NVIDIA's, which akmods builds anew for every image...
 test -x /usr/libexec/amethystora-soft-reboot
 bash -n /usr/libexec/amethystora-soft-reboot
+# Two prepares at once leave /etc/crypttab whole
+bash /ctx/build_files/shared/test-soft-reboot.sh
 test -f /usr/lib/systemd/system/soft-reboot.target
 ame --show update >/dev/null
 INITRD_RELEASE="$(lsinitrd -f usr/lib/initrd-release /lib/modules/*/initramfs.img)"
@@ -5531,6 +5538,10 @@ lynis show profiles | grep -F "/etc/lynis/custom.prf" >/dev/null
 
 # Flatpak: X11, the input devices and the Flatpak service are taken away from every application,
 # whatever its own manifest asks for. Flatseal is how they are granted back, one application at a time.
+# A new account's own overrides let no sandboxed app write where programs start from: a launcher there takes the place of the
+# system's of the same name, and runs outside the sandbox (audit 2026-12-26, H-5)
+python3 -I /ctx/build_files/shared/check-flatpak-overrides.py /etc/skel/.local/share/flatpak/overrides
+
 # Flatpak reads system overrides from /var/lib/flatpak/overrides alone, so without the link the file in
 # /etc is never read at all, which it was not for as long as the image shipped it without one.
 FLATPAK_OVERRIDES=/etc/flatpak/overrides/global
@@ -5763,7 +5774,7 @@ grep -qx 'usb-protection=true' /etc/dconf/db/distro.d/07-amethystora-usb-protect
 # anyone through
 python3 -I - <<'PY'
 import xml.etree.ElementTree as ET
-want = {"org.amethystora.usb.list": ("yes", "list"), "org.amethystora.usb.allow": ("auth_admin_keep", "allow"),
+want = {"org.amethystora.usb.list": ("yes", "list"), "org.amethystora.usb.allow": ("auth_admin", "allow"),
         "org.amethystora.usb.block": ("auth_admin_keep", "block"), "org.amethystora.usb.forget": ("auth_admin_keep", "forget")}
 got = {}
 for action in ET.parse("/usr/share/polkit-1/actions/org.amethystora.usb.policy").getroot().findall("action"):

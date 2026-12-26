@@ -345,6 +345,63 @@ found "extra data changed in a folder made again" "^bob:file:account:app/org.exa
 touch "${BOB}/.local/share/flatpak/.changed"
 found "extra data changed in a folder made again, said again" "^bob:file:account:app/org.example.Bobs/x86_64/stable:files/extra/blob"
 
+# The installation moved aside and a link to it left in its place, which Flatpak follows: root does not, so it is said, and
+# what was found stands. So for each folder on the way, for a file in its place, and for one that is gone
+OWN="${BOB}/.local/share/flatpak"
+for path in "${OWN}" "${OWN}/repo" "${BOB}/.local/share" "${BOB}/.local"; do
+    mv "${path}" "${BOB}/aside"
+    ln -s "${BOB}/aside" "${path}"
+    found "a link in place of ${path}" "^bob:not-read.*${path} is a link"
+    grep -q "^bob:file:account:" <<<"${FOUND}" || fail "a link in place of ${path} dropped what was found: ${FOUND}"
+    rm "${path}"
+    : >"${path}"
+    found "a file in place of ${path}" "^bob:not-read.*${path} is not a folder"
+    rm "${path}"
+    found "${path} gone" "^bob:not-read.*${path} is gone"
+    grep -q "^bob:file:account:" <<<"${FOUND}" || fail "${path} gone dropped what was found: ${FOUND}"
+    mv "${BOB}/aside" "${path}"
+done
+# Back in its place it is read at once, whatever .changed says
+check
+grep -q "^bob:not-read" <<<"${FOUND}" && fail "an installation back in its place was still said: ${FOUND}"
+grep -q "^bob:file:account:" <<<"${FOUND}" || fail "the installation was not read again: ${FOUND}"
+# An account that never had one is silent, and one whose folder was a link from the start is not
+mkdir -p "${R}/var/home/eve/.local/share"
+echo "eve:x:4601:4601::${R}/var/home/eve:/bin/bash" >>"${R}/etc/passwd"
+export AMETHYSTORA_INTEGRITY_ACCOUNTS="4600 4601"
+check
+grep -q "^eve:" <<<"${FOUND}" && fail "an account with no apps of its own was said: ${FOUND}"
+ln -s /nowhere "${R}/var/home/eve/.local/share/flatpak"
+found "a link from the start" "^eve:not-read"
+rm "${R}/var/home/eve/.local/share/flatpak"
+export AMETHYSTORA_INTEGRITY_ACCOUNTS=4600
+
+# An app whose active link names a folder no update made, or a link in place of the commit's folder
+mv "${BOBS}" "${BOBS%/*}/word"
+ln -sfn word "${BOBS%/*}/active"
+touch "${OWN}/.changed"
+found "an active link to a word" "^bob:active:account:app/org.example.Bobs/x86_64/stable"
+mv "${BOBS%/*}/word" "${BOB}/aside"
+ln -sfn "${BOBS##*/}" "${BOBS%/*}/active"
+ln -s "${BOB}/aside" "${BOBS}"
+touch "${OWN}/.changed"
+found "a link in place of a commit's folder" "^bob:active:account:app/org.example.Bobs/x86_64/stable"
+rm "${BOBS}"
+mv "${BOB}/aside" "${BOBS}"
+# Objects the check cannot list
+OBJECTS="$(find "${OWN}/repo/objects" -mindepth 1 -maxdepth 1 -type d | head -n1)"
+chmod 0000 "${OBJECTS}"
+touch "${OWN}/.changed"
+found "objects that cannot be listed" "^bob:object:account:${OBJECTS}"
+chmod 0755 "${OBJECTS}"
+touch "${OWN}/.changed"
+check
+grep -qE "^bob:(active|object|not-read)" <<<"${FOUND}" && fail "all put back, yet still said: ${FOUND}"
+# So that what follows has a finding of the account's to look for
+printf evil >"${BOBS}/files/share/data"
+touch "${OWN}/.changed"
+found "the account's file, changed again" "^bob:file:account:"
+
 # A name that is not text, which SQLite and JSON cannot keep, is a finding of its own and not a run that fails
 source_tree "${T}/bytes" org.example.Bytes
 deploy "${BOB}/.local/share/flatpak" org.example.Bytes "${T}/bytes" "${TRUSTED}" >/dev/null
@@ -481,6 +538,23 @@ export PATH="${OLD_PATH}"
 touch "${BOB}/.local/share/flatpak/.changed"
 check
 grep -q "^bob:check-cut" <<<"${FOUND}" && fail "a run that ended well still said it: ${FOUND}"
+
+# --- What the status that anybody may read holds of it -------------------------------------------------------------
+
+# Of an account's own apps the kind and never the words, which name its files, and both screens have words for each kind
+mkdir "${T}/status"
+echo '{"time": 1, "sealed": true, "system": null, "flatpak": {"apps": 1, "runtimes": 0}, "accounts": {"bob": 1}}' >"${T}/status/last.json"
+for id in bob:not-read bob:check-cut bob:check-failed stray:bob:x; do
+    printf '{"id": "%s", "level": "normal", "account": "bob", "installation": "user", "text": "secret words"}\n' "${id}"
+done >"${T}/status/findings.jsonl"
+echo '{"id": "x", "level": "critical", "account": "bob", "app": "org.example.App", "installation": "user", "text": "secret words"}' >>"${T}/status/findings.jsonl"
+said="$(INTEGRITY="${T}/status" bash -c 'eval "$(sed -n "/^integrity_status() {/,/^}/p" /usr/libexec/amethystora-security-watch)"; integrity_status')"
+[[ "$(jq -r '[.findings[].kind] | join(" ")' <<<"${said}")" == "not-read not-finished not-finished other app" ]] || fail "the kinds of what was found: ${said}"
+[[ "${said}" != *"secret words"* ]] || fail "an account's findings are in the status for everybody: ${said}"
+for kind in not-read not-finished other; do
+    words="$(/usr/libexec/amethystora-security-status own-apps "${kind}")"
+    [[ "${#words}" -gt 20 && "${words}" != *null* ]] || fail "no words for ${kind}: ${words}"
+done
 
 # --- The program in the image itself -------------------------------------------------------------------------------
 

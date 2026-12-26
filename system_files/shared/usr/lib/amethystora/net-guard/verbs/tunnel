@@ -13,6 +13,6 @@ source "${AMETHYSTORA_NET_LIB:-/usr/lib/amethystora/net-guard/lib.sh}"
 need_root
 [[ -f "${TUNNEL_CONF}" ]] || exit 0
 if [[ "$1" == pause ]]; then
-    exec "${AMETHYSTORA_NET_HOLD:-/usr/libexec/amethystora-net-hold}" pause
+    exec "${AMETHYSTORA_NET_HOLD:-/usr/libexec/amethystora-net-hold}" pause-again
 fi
 tunnel_load

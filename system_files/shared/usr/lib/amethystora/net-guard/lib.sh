@@ -16,6 +16,9 @@ TUNNEL_CONF="${NET_ROOT}/etc/amethystora/tunnel.conf"
 HOME_NETWORKS="${NET_ROOT}/etc/amethystora/firewall-home"
 TEXT_FILTER="${AMETHYSTORA_NET_TEXT:-/usr/libexec/amethystora-security-text}"
 SECURITY_CONFIG="${AMETHYSTORA_NET_CONFIG:-/usr/libexec/amethystora-security-config}"
+# The longest a program of an account's is waited for: it is that account's to stop
+SESSION_WAIT=20
+[[ -z "${NET_ROOT}" ]] || SESSION_WAIT="${AMETHYSTORA_NET_SESSION_WAIT:-${SESSION_WAIT}}"
 
 UUID_SHAPE='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 # Never one that starts with a dash, so that no interface name is read as an option
@@ -212,6 +215,7 @@ TUNNEL_TABLE="inet amethystora-tunnel"
 CGROUPS="${NET_ROOT}/sys/fs/cgroup"
 # systemd-resolved's cgroup: its lookups are the only ones let out before the tunnel is up
 RESOLVED_CGROUP=system.slice/systemd-resolved.service
+TAILSCALED_CGROUP=system.slice/tailscaled.service
 # The mark our WireGuard profiles carry their own packets with, and Tailscale's own mark
 WIREGUARD_MARK=51873
 
@@ -221,16 +225,42 @@ tunnel_setting() {
     sed -n "s/^$1=//p" "${TUNNEL_CONF}" | head -n 1
 }
 
-# The interface the tunnel sends through
+# The interface the tunnel sends through, while it is there. Never from its name alone: an account may add a connection
+# of its own, and bring up an interface of any name with it. WireGuard's is the one the chosen connection is active on.
+# Tailscale's is a tun device that goes when its program does and that no account owns: an account can be given one of its own.
+# It takes packets with their offload header too, which OpenVPN, whose profile may name any interface, does not.
 tunnel_interface() {
-    local tunnel iface
+    local tunnel iface flags="" owner="" group=""
     tunnel="$(tunnel_setting tunnel)"
     case "${tunnel}" in
-        tailscale:*) echo tailscale0 ;;
+        tailscale:*)
+            { read -r flags <"${NET_SYS}/tailscale0/tun_flags"; } 2>/dev/null
+            { read -r owner <"${NET_SYS}/tailscale0/owner"; read -r group <"${NET_SYS}/tailscale0/group"; } 2>/dev/null
+            # 0x800 is IFF_PERSIST, 0x4000 IFF_VNET_HDR, -1 nobody
+            [[ "${flags}" =~ ^0x[0-9a-fA-F]+$ && "${owner}${group}" == -1-1 ]] && (((flags & 0x4800) == 0x4000)) && echo tailscale0
+            ;;
         nm:*)
-            iface="$(connection_get "${tunnel#nm:}" connection.interface-name)"
-            [[ -n "${iface}" ]] || iface="$(device_of "${tunnel#nm:}")"
+            iface="$(device_of "${tunnel#nm:}")"
             [[ "${iface}" =~ ${IF_SHAPE} ]] && ! physical "${iface}" && echo "${iface}"
+            ;;
+    esac
+}
+
+# The nft match for the tunnel's own packets: they carry a mark, and come from where only the tunnel's can. Any
+# connection may be given a mark, but while the tunnel is up no other WireGuard interface can send from its port, and
+# Tailscale's packets are its program's. Nothing when that cannot be told, which keeps them in.
+tunnel_packets() { # INTERFACE
+    local tunnel port
+    tunnel="$(tunnel_setting tunnel)"
+    case "${tunnel}" in
+        tailscale:*)
+            [[ -d "${CGROUPS}/${TAILSCALED_CGROUP}" ]] &&
+                echo "meta mark & 0x00ff0000 == 0x00080000 socket cgroupv2 level $(cgroup_level "${TAILSCALED_CGROUP}") \"${TAILSCALED_CGROUP}\""
+            ;;
+        nm:*)
+            [[ -n "$1" ]] || return 0
+            port="$(timeout 10 wg show "$1" listen-port 2>/dev/null)"
+            [[ "${port}" =~ ^[1-9][0-9]{0,4}$ ]] && echo "meta mark ${WIREGUARD_MARK} udp sport ${port}"
             ;;
     esac
 }
@@ -333,21 +363,20 @@ cgroup_level() {
 # The whole table for the state now, on standard output. `closed` is the table with nothing read at all, for when
 # reading fails.
 tunnel_ruleset() {
-    local state="${1:-}" tunnel iface="" output="" forward="" dev kind list family local_ok resolved="" left elements="" logins="" cgroup
+    local state="${1:-}" iface="" packets number="" id output="" forward="" dev kind list family local_ok resolved="" left elements="" logins="" cgroup
     local virtual="" link index
     printf 'table %s\ndelete table %s\n' "${TUNNEL_TABLE}" "${TUNNEL_TABLE}"
     if [[ "${state}" != closed ]]; then
         [[ -n "${state}" ]] || state="$(tunnel_state)"
-        tunnel="$(tunnel_setting tunnel)"
         iface="$(tunnel_interface)"
         local_ok="$(tunnel_setting local)"
-        case "${tunnel}" in
-            tailscale:*) output+="        meta mark & 0x00ff0000 == 0x00080000 accept"$'\n' ;;
-            nm:*) output+="        meta mark ${WIREGUARD_MARK} accept"$'\n' ;;
-        esac
-        if [[ -n "${iface}" ]]; then
-            output+="        oifname \"${iface}\" accept"$'\n'
-            forward+="        oifname \"${iface}\" accept"$'\n'"        iifname \"${iface}\" accept"$'\n'
+        packets="$(tunnel_packets "${iface}")"
+        [[ -z "${packets}" ]] || output+="        ${packets} accept"$'\n'
+        # By its number, which another interface of the same name made after it does not have
+        [[ -z "${iface}" ]] || { read -r number <"${NET_SYS}/${iface}/ifindex"; } 2>/dev/null
+        if [[ "${number}" =~ ^[1-9][0-9]*$ ]]; then
+            output+="        oif ${number} oifname \"${iface}\" accept"$'\n'
+            forward+="        oif ${number} oifname \"${iface}\" accept"$'\n'"        iif ${number} iifname \"${iface}\" accept"$'\n'
         fi
         # What never leaves the machine by itself: a bridge with no hardware under it, a container's cable. At home
         # every device with no hardware under it, a VPN of the person's own among them. One that is part of another (a
@@ -389,11 +418,16 @@ tunnel_ruleset() {
         left="$(pause_left)"
         if ((left > 0)); then
             [[ -z "${resolved}" ]] || { output+="        ${resolved} @pause_ports accept"$'\n'; elements="        elements = { 53 timeout ${left}s, 853 timeout ${left}s }"$'\n'; }
-            while IFS= read -r cgroup; do
-                [[ "${cgroup}" =~ ^user\.slice/user-[0-9]+\.slice/user@[0-9]+\.service/app\.slice/[A-Za-z0-9_.:@\\x-]+$ && -d "${CGROUPS}/${cgroup}" ]] || continue
+            while read -r cgroup id; do
+                [[ "${cgroup}" =~ ^user\.slice/user-[0-9]+\.slice/user@[0-9]+\.service/app\.slice/[A-Za-z0-9_.:@\\x-]+$ &&
+                    "${id}" =~ ^[0-9]+$ && "$(stat -c %i -- "${CGROUPS}/${cgroup}" 2>/dev/null)" == "${id}" ]] || continue
                 logins+="${logins:+, }\"${cgroup}\" timeout ${left}s"
             done < <(cat "${NET_RUN}/login-cgroups" 2>/dev/null)
-            [[ -z "${logins}" ]] || output+="        socket cgroupv2 level 5 @login accept"$'\n'
+            # Programs of one account cannot be told apart for certain, so no more than a login page needs: the web's two
+            # ports, and any port of the network's own machines, where a login page often is
+            [[ -z "${logins}" ]] || output+="        socket cgroupv2 level 5 @login tcp dport { 80, 443 } accept
+        socket cgroupv2 level 5 @login meta l4proto tcp ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } accept
+        socket cgroupv2 level 5 @login meta l4proto tcp ip6 daddr { fc00::/7, fe80::/10 } accept"$'\n'
         fi
     fi
     printf 'table %s {\n' "${TUNNEL_TABLE}"
@@ -429,6 +463,8 @@ tunnel_load() {
     local rules rest elements
     if rules="$(tunnel_ruleset "${1:-}")"; then
         rest="$(sed '/^    set virtual {$/,/^    }$/{/elements =/d}' <<<"${rules}")"
+        # A rule holds the cgroup itself and not its path: a service started again has another, under the same text
+        rest+=$'\n'"$(stat -c '# %i' "${CGROUPS}/${RESOLVED_CGROUP}" "${CGROUPS}/${TAILSCALED_CGROUP}" 2>/dev/null)"
         elements="$(sed -n '/^    set virtual {$/,/^    }$/s/^ *elements = { \(.*\) }$/\1/p' <<<"${rules}")"
         if [[ -f "${NET_RUN}/tunnel-loaded" && "$(<"${NET_RUN}/tunnel-loaded")" == "${rest}" ]]; then
             {

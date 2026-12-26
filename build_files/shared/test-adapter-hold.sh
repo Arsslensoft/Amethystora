@@ -14,7 +14,7 @@ trap 'rm -rf "${T}"' EXIT
 fail() { echo "test-adapter-hold: $*" >&2; exit 1; }
 
 export AMETHYSTORA_ADAPTER_HOLD_STATE="${T}/run" AMETHYSTORA_ADAPTER_KNOWN="${T}/lib/known" \
-    AMETHYSTORA_SESSIONS="${T}/sessions" AMETHYSTORA_SYS_NET="${T}/net"
+    AMETHYSTORA_SESSIONS="${T}/sessions" AMETHYSTORA_SYS_NET="${T}/net" AMETHYSTORA_SYS="${T}/sys"
 mkdir -p "${T}/bin" "${T}/sessions" "${T}/net"
 # The lock state logind would answer: the file named after the session holds true, false, or nothing to fail
 cat >"${T}/bin/busctl" <<'STUB'
@@ -223,13 +223,35 @@ printf 'ID_BUS=usb\nID_VENDOR_ID=0bda\nID_MODEL_ID=8153\nIFINDEX=7\nDEVPATH=%s/n
 echo 00:e0:4c:68:00:07 >"${T}/net/enx7/address"
 printf 'ID_BUS=pci\n' >"${T}/net/enp2s0/properties"
 echo 00:11:22:33:44:55 >"${T}/net/enp2s0/address"
+# Another computer on a Thunderbolt cable: neither on USB nor removable, its parent is on that bus
+mkdir -p "${T}/bus/thunderbolt" "${T}/bus/pci" "${T}/net/thunderbolt0/device" "${T}/net/enp2s0/device"
+ln -s "${T}/bus/thunderbolt" "${T}/net/thunderbolt0/device/subsystem"
+ln -s "${T}/bus/pci" "${T}/net/enp2s0/device/subsystem"
+printf 'IFINDEX=9\nDEVPATH=/devices/pci0000:00/domain0/0-1/0-1.0/net/thunderbolt0\n' >"${T}/net/thunderbolt0/properties"
+echo 02:11:22:33:44:99 >"${T}/net/thunderbolt0/address"
+CABLE=/devices/pci0000:00/domain0/0-1/0-1.0
+PEER="${T}/sys${CABLE%/*}/unique_id"
+mkdir -p "${PEER%/*}"
+echo 11111111-2222-3333-4444-555555555555 >"${PEER}"
 "${HELPER}" arm
 [[ -e "${T}/run/armed" ]] || fail "not armed"
+grep -q '^-:-:02:11:22:33:44:99:11111111-2222-3333-4444-555555555555 ' "${T}/lib/known" || fail "a computer on a Thunderbolt cable at start-up is not known"
+rm -r "${T}/net/thunderbolt0"
 grep -qx "0bda:8153:00:e0:4c:68:00:07 ${TODAY}" "${T}/lib/known" || fail "the adapter there at start-up is not known"
 grep -q '00:11:22:33:44:55' "${T}/lib/known" && fail "a built-in adapter was remembered"
 # ...and one there at start-up is in use: back at once, it is not held
 session 2 user wayland 0
 lock _32 true
+# The address on such a cable is made from this computer's port: another computer on it is not the one that is known
+cable() { rm -f "${T}/run/held/9"; AT="${CABLE}" VENDOR=- PRODUCT=- add 9 02:11:22:33:44:99 >/dev/null; read -r known _ <"${T}/run/held/9"; }
+cable && [[ "${known}" == 1 ]] || fail "the computer on the cable before is not known"
+echo 99999999-2222-3333-4444-555555555555 >"${PEER}"
+cable && [[ "${known}" == 0 ]] || fail "another computer on the cable is taken for the one before"
+rm "${PEER}"
+lock _32 false
+AT="${CABLE}" VENDOR=- PRODUCT=- add 9 02:11:22:33:44:99 >/dev/null
+lock _32 true
+cable && [[ "${known}" == 0 ]] || fail "a computer that says no number is known"
 gone 7
 [[ -z "$(add 8 00:e0:4c:68:00:07)" ]] || fail "held, one there at start-up back at once"
 # The switch off keeps none of these files
@@ -254,6 +276,7 @@ if [[ ${#JS[@]} -gt 0 ]] && "${JS[@]}" -e "" 2>/dev/null; then
         const {readFileSync} = await import("node:fs");
         const r = parseRecord(readFileSync(process.argv[2], "utf8"));
         if (!r || r.known || r.label !== "USB 10/100/1000 LAN") throw new Error(JSON.stringify(r));
+        if (!parseRecord("0 -:-:02:11:22:33:44:99:11111111-2222-3333-4444-555555555555 \n")) throw new Error("a computer on a cable");
         for (const bad of ["", "2 x y", "1 $(x) y", "0 0bda:1 a\nb", "0 0bda:1 <b>"])
             if (parseRecord(bad)) throw new Error("taken: " + JSON.stringify(bad));
     ' "${T}/heldadapter.mjs" "${T}/run/held/7" || fail "the shell's reading of the record"
@@ -285,6 +308,9 @@ echo "test-adapter-hold: ${took} us a call, the lock check included (the shell a
 if udevadm_real="$(PATH="${PATH#*:}" command -v udevadm)" && "${udevadm_real}" verify --help >/dev/null 2>&1; then
     "${udevadm_real}" verify "${RULES}" >"${T}/verify" 2>&1 || fail "the udev rules: $(cat "${T}/verify")"
 fi
+for bus in usb thunderbolt; do
+    grep -qxF "SUBSYSTEMS==\"${bus}\", GOTO=\"amethystora_hold_ask\"" "${RULES}" || fail "an adapter on ${bus} is not asked about"
+done
 grep -q 'IMPORT{program}="/usr/libexec/amethystora-adapter-hold add %s{address}"' "${RULES}" || fail "the rules run the helper"
 grep -qF 'TEST=="/run/amethystora/adapter-hold/here/$env{IFINDEX}", RUN+="/usr/libexec/amethystora-adapter-hold gone"' "${RULES}" ||
     fail "the rules tell the helper of a removal"

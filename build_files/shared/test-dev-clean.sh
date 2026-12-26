@@ -68,6 +68,34 @@ project linked
 touch "${HOME}/code/linked/package.json"
 ln -s "${ROOT}/outside" "${HOME}/code/linked/node_modules"
 
+# A repository whose own settings name a program to fetch a missing tree with: listing must not run it
+project trap
+trap_dir="${HOME}/code/trap"
+touch "${trap_dir}/package.json"
+mkdir -p "${trap_dir}/away/deep" "${trap_dir}/kept"
+echo a >"${trap_dir}/away/deep/file"
+echo b >"${trap_dir}/kept/file"
+git -C "${trap_dir}" add package.json away kept
+git -C "${trap_dir}" commit -q -m files
+git -C "${trap_dir}" sparse-checkout set --cone --sparse-index kept
+tree="$(git -C "${trap_dir}" rev-parse HEAD:away)"
+rm -f "${trap_dir}/.git/objects/${tree:0:2}/${tree:2}"
+printf '#!/usr/bin/bash\ntouch %q\nexit 1\n' "${ROOT}/ran" >"${ROOT}/bin/pack"
+chmod +x "${ROOT}/bin/pack"
+git -C "${trap_dir}" config core.repositoryformatversion 1
+git -C "${trap_dir}" config extensions.partialClone origin
+git -C "${trap_dir}" config remote.origin.url "${ROOT}/outside"
+git -C "${trap_dir}" config remote.origin.promisor true
+git -C "${trap_dir}" config remote.origin.uploadpack "${ROOT}/bin/pack"
+git -C "${trap_dir}" config protocol.file.allow always
+fill "${trap_dir}/node_modules/pkg"
+git -C "${trap_dir}" ls-files -z -- ':(literal)away/deep' >/dev/null 2>&1
+[[ -e "${ROOT}/ran" ]] || fail "the trap does not work any more, so nothing is shown by what follows"
+rm -f "${ROOT}/ran"
+"${HELPER}" --json </dev/null >/dev/null || fail "--json failed with the trap"
+[[ ! -e "${ROOT}/ran" ]] || fail "listing ran a program that a repository's settings name"
+rm -rf "${trap_dir}"
+
 # In a terminal, as the helper sees one: the answers come on standard input, one a line
 terminal() {
     python3 -I -c 'import runpy, sys

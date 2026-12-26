@@ -11,8 +11,10 @@
        `ame security tunnel pause`). pkexec picks each action by the helper's path and its first argument, so nothing
        else of the helper is reachable through them. Nobody away from the machine gets any of them. -->
 
-  <!-- Ten minutes for a network's login page: GNOME's login-page window and name lookups, nothing else, and it ends by
-       itself. Without a password, so that whoever is at the screen can get through a hotel's login. -->
+  <!-- Ten minutes for a network's login page: GNOME's login-page window, to the web's ports and the network's own
+       machines, and name lookups, and it ends by itself. Without a password, so that whoever is at the screen can get
+       through a hotel's login. A program of the account can get out beside the window, so the helper gives it once for
+       each time a network is joined and three times in six hours; past that, pause-again asks for an administrator. -->
   <action id="org.amethystora.nethold.pause">
     <description>Open a network's login page while the tunnel is on</description>
     <message>Opening the login page requires authentication</message>
@@ -24,6 +26,19 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-hold</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">pause</annotate>
+  </action>
+
+  <action id="org.amethystora.nethold.pause-again">
+    <description>Open a network's login page again while the tunnel is on</description>
+    <message>Opening the login page again requires authentication</message>
+    <icon_name>network-wireless</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-hold</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">pause-again</annotate>
   </action>
 
   <action id="org.amethystora.nethold.tunnel-off">

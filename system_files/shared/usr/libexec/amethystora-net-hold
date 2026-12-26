@@ -14,7 +14,9 @@
 #   amethystora-net-hold status --json    home network or not, and the tunnel up or not (as the user)
 #   amethystora-net-hold ask NAME [ON|OFF] [NETWORK]   the `ame security` commands, as the user
 #                                         (wifi-protect NAME [off] is `ame security wifi protect`)
-#   amethystora-net-hold pause            ten minutes for the network's login page, and nothing else
+#   amethystora-net-hold pause            ten minutes for the network's login page, and nothing else: once for each time
+#                                         a network is joined, and three times in six hours (exit 75 past that)
+#   amethystora-net-hold pause-again      the same, however often (an administrator)
 #   amethystora-net-hold reconnect        the tunnel brought up again
 #   amethystora-net-hold off|pin-off|pin-again   the tunnel or the pins turned off, or learned anew, from a notice
 #   amethystora-net-hold lookalike-notice UID[-ID]   says that a lookalike was looked up, or held
@@ -47,7 +49,10 @@ CHECK_WAIT=20 JOIN_WAIT=10 LOGIN_WAIT=20 ANSWER_TRIES=12
 
 usage() { sed -n 's/^#   //p' "$0" >&2; exit 64; }
 
-# One at a time: the watcher, a verb and a person's click change the same tables
+# One at a time: the watcher, a verb and a person's click change the same tables. Nothing of an account's runs under
+# the lock, or with its descriptor: the account could stop it there, and nobody could change anything again. Nor does
+# what an account may start with no password take it itself: pkexec leaves that on the caller's terminal, whose Ctrl+Z
+# stops root's programs too, with the caller's pipes, which can be left full, and in the caller's cgroup, which can be frozen.
 locked() {
     mkdir -p -m 0700 "${NET_RUN}" || return 1
     (
@@ -74,32 +79,44 @@ holder() {
     fi
 }
 
+# What a person asked for with the password runs in a unit of the system's too, where nothing of their account's reaches it while it
+# holds the lock. What it said is said here after it.
+apart() {
+    local said status
+    said="$(systemd-run --quiet --wait --pipe --collect -- "${SELF}" "$@" 2>&1 </dev/null)"
+    status=$?
+    [[ -z "${said}" ]] || printf '%s\n' "${said}" >&2
+    return "${status}"
+}
+
 # --- Notices ----------------------------------------------------------------------------------------------------
 
-# A command in a person's own session, where polkit asks them graphically
+# A command in a person's own session, where polkit asks them graphically. Named by its full path: the session looks
+# others up in folders the account can write to.
 in_session() {
     local user="$1" uid
     shift
     uid="$(id -u "${user}" 2>/dev/null)" || return 1
-    runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" "XDG_RUNTIME_DIR=/run/user/${uid}" \
-        systemd-run --user --collect --quiet --expand-environment=no -p StandardOutput=null -p StandardError=null -- "$@"
+    timeout -k 2 "${SESSION_WAIT}" runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" "XDG_RUNTIME_DIR=/run/user/${uid}" \
+        systemd-run --user --collect --quiet --expand-environment=no -p StandardOutput=null -p StandardError=null -- "$@" 9>&-
 }
 
 # What one person answered. A program of the same account can forge an answer (notify-send's pipe is its own), so
 # what loosens a protection asks for the administrator's password in the person's session; the rest only tightens,
 # or lets the login page alone through.
 act() {
-    local user="$1" answer="$2" uid dev kind
+    local user="$1" answer="$2" dev kind
     case "${answer}" in
         reconnect) locked tunnel_reconnect ;;
-        login) uid="$(id -u "${user}" 2>/dev/null)" && pause "${uid}" ;;
+        # As the command does, the password asked for where it would ask
+        login) in_session "${user}" "${SELF}" ask tunnel pause ;;
         leave)
             # As the guard's own Disconnect does: stays left until Reconnect, or a restart at the latest
             while read -r kind dev _; do
                 [[ "${kind}" == away ]] && "${APPLY}" disconnect "${dev}" >/dev/null
             done < <(uplinks) ;;
-        tunnel-off) in_session "${user}" pkexec "${SELF}" off ;;
-        pin-again | pin-off) in_session "${user}" pkexec "${SELF}" "${answer}" ;;
+        tunnel-off) in_session "${user}" /usr/bin/pkexec "${SELF}" off ;;
+        pin-again | pin-off) in_session "${user}" /usr/bin/pkexec "${SELF}" "${answer}" ;;
     esac
 }
 
@@ -361,8 +378,9 @@ pin_again() {
     done
     rm -f "${NET_RUN}"/checked-* "${NET_RUN}"/changed-* "${NET_RUN}"/silent-*
     pins_apply
+    # In the background, without the lock: it waits for programs of the accounts it tells
     ((ok == 0)) || "${NOTIFY}" --msgid "$(N_ 'Your router is not pinned')" \
-        "$(N_ 'The new one could not be read. Turn pinning on again in the Security app once you are connected.')" >/dev/null 2>&1
+        "$(N_ 'The new one could not be read. Turn pinning on again in the Security app once you are connected.')" >/dev/null 2>&1 9>&- &
     return "${ok}"
 }
 
@@ -602,6 +620,8 @@ switch_tunnel() {
                     echo "$(connection_name "${uuid}") names no name server of its own, so no name would resolve through it. Add one to the connection first." >&2
                     return 1
                 }
+                [[ -z "$(connection_get "${uuid}" connection.permissions)" ]] ||
+                    echo "$(connection_name "${uuid}") is one account's own: a program of that account can change where it leads without a password. Make it available to all users in Settings to prevent that." >&2
                 ;;
             tailscale:*)
                 [[ "${spec#tailscale:}" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{0,62}$ ]] || usage
@@ -643,35 +663,68 @@ switch_tunnel() {
 
 # --- The timed pause for a login page ---------------------------------------------------------------------------
 
-# The cgroups GNOME's login-page helper runs in for that account, as paths below the cgroup root
+# GNOME's login-page window, a program of the image's
+PORTAL_HELPER="${NET_ROOT}/usr/libexec/gnome-shell-portal-helper"
+PROC="${NET_ROOT}/proc"
+
+# The cgroups GNOME's login-page helper runs in for that account, as "PATH NUMBER" below the cgroup root. The account
+# names its own units, so a name says nothing: the program itself has to be running in it, as the kernel tells root. What
+# else the account puts beside it cannot be told, which is why the rules let out little and seldom.
 login_cgroups() {
-    local uid="$1" path
+    local uid="$1" path pid
     for path in "${CGROUPS}/user.slice/user-${uid}.slice/user@${uid}.service/app.slice"/*org.gnome.Shell.PortalHelper*; do
-        [[ -d "${path}" ]] && echo "${path#"${CGROUPS}/"}"
+        [[ -d "${path}" ]] || continue
+        while read -r pid; do
+            [[ "${pid}" =~ ^[0-9]+$ && "${PROC}/${pid}/exe" -ef "${PORTAL_HELPER}" ]] || continue
+            echo "${path#"${CGROUPS}/"} $(stat -c %i -- "${path}")"
+            break
+        done < <(cat "${path}/cgroup.procs" 2>/dev/null)
     done
 }
 
+# A program as the account, for so long at most and never with the lock
 as_user() {
     local uid="$1" user
     shift
     user="$(id -nu "${uid}" 2>/dev/null)" || return 1
-    runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" "XDG_RUNTIME_DIR=/run/user/${uid}" "$@"
+    timeout -k 2 "${SESSION_WAIT}" runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" \
+        "XDG_RUNTIME_DIR=/run/user/${uid}" "$@" 9>&-
+}
+
+# The networks joined now that are not home, by NetworkManager's number of each join
+away_joins() {
+    local NET_ACTIVE="" kind dev uuid
+    local -A NET_JOINS=()
+    read_joins
+    while read -r kind dev uuid; do
+        [[ "${kind}" != away ]] || echo "${uuid}/${NET_JOINS[${dev}]:-}"
+    done < <(uplinks) | sort | paste -sd,
+}
+
+# The pauses had without a password, "SECONDS JOINS" a line: no program of an account can keep the block open with them
+PAUSES="${NET_RUN}/pauses"
+pause_free() {
+    local since
+    since=$(($(date +%s) - 6 * 3600))
+    [[ -f "${PAUSES}" ]] || return 0
+    awk -v since="${since}" -v joins="$(away_joins)" '$1 > since { n++ } $2 == joins { again = 1 } END { exit n >= 3 || again }' "${PAUSES}"
+}
+
+# What has to hold for a pause, looked at before the window is started and again under the lock
+pause_check() {
+    tunnel_on || { echo "The tunnel is off." >&2; return 1; }
+    [[ "$(tunnel_state)" == away ]] || { echo "This network is named home: nothing is blocked." >&2; return 1; }
+    [[ "${1:-}" == again ]] || pause_free ||
+        { echo "The login page was opened here already: opening it again asks for an administrator's password." >&2; return 75; }
 }
 
 pause_begin() {
-    local uid="$1" cgroups="" tries
-    tunnel_on || { echo "The tunnel is off." >&2; return 1; }
-    [[ "$(tunnel_state)" == away ]] || { echo "This network is named home: nothing is blocked." >&2; return 1; }
-    # The helper first, so that its cgroup is there to let out. It is GNOME's own, in a unit of its own.
-    as_user "${uid}" gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-        --method org.freedesktop.DBus.StartServiceByName org.gnome.Shell.PortalHelper 0 >/dev/null ||
-        { echo "GNOME's login-page window could not be started." >&2; return 1; }
-    for ((tries = 0; tries < 50; tries++)); do
-        cgroups="$(login_cgroups "${uid}")"
-        [[ -z "${cgroups}" ]] || break
-        sleep 0.1
-    done
+    local uid="$1" again="${2:-}" cgroups
+    pause_check "${again}" || return
+    cgroups="$(login_cgroups "${uid}")"
     [[ -n "${cgroups}" ]] || { echo "The login-page window was not found: nothing was opened." >&2; return 1; }
+    # Written first: one that cannot be counted is not given
+    [[ "${again}" == again ]] || echo "$(date +%s) $(away_joins)" >>"${PAUSES}" || return 1
     # Down while the login page is used, whoever brought it up: its name server cannot answer for the network's login page
     tunnel_down
     rm -f "${NET_RUN}/started" "${NET_RUN}/was-up"
@@ -685,9 +738,24 @@ pause_begin() {
 }
 
 pause() {
-    local uid="$1"
+    local uid="$1" again="${2:-}" tries status
     [[ "${uid}" =~ ^[0-9]+$ ]] && ((uid >= 1000)) || { echo "Ask for the pause from your own session." >&2; return 1; }
-    locked pause_begin "${uid}" || return 1
+    pause_check "${again}" || return
+    # The helper first, so that its cgroup is there to let out. It is GNOME's own, in a unit of its own.
+    as_user "${uid}" gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.StartServiceByName org.gnome.Shell.PortalHelper 0 >/dev/null ||
+        { echo "GNOME's login-page window could not be started." >&2; return 1; }
+    for ((tries = 0; tries < 50; tries++)); do
+        [[ -z "$(login_cgroups "${uid}")" ]] || break
+        sleep 0.1
+    done
+    ((tries < 50)) || { echo "The login-page window was not found: nothing was opened." >&2; return 1; }
+    # In a unit of the system's, where nothing of the caller's reaches it while it holds the lock. Of one name, so that
+    # systemd refuses another while it runs: however many are asked for, one at most waits for the lock
+    systemd-run --quiet --wait --collect --unit=amethystora-net-pause -- "${SELF}" pause-begin "${uid}" "${again:-once}"
+    status=$?
+    # Said by it in the journal; most often another pause was quicker
+    ((status == 0)) || { pause_check "${again}" && echo "The login page was not opened." >&2; return "${status}"; }
     as_user "${uid}" gdbus call --session --dest org.gnome.Shell.PortalHelper --object-path /org/gnome/Shell/PortalHelper \
         --method org.gnome.Shell.PortalHelper.Authenticate /org/gnome/Shell/PortalHelper/tunnel \
         http://fedoraproject.org/static/hotspot.txt 0 >/dev/null ||
@@ -726,7 +794,10 @@ fingerprint() {
     { ip -4 route show default; ip -6 route show default; } 2>/dev/null | awk '{ print $3, $5 }'
     cat "${HOME_NETWORKS}" "${TUNNEL_CONF}" "${NET_RUN}/pause-until" 2>/dev/null
     printf '%s\n' "${PINS}"/*
-    [[ -d "${CGROUPS}/${RESOLVED_CGROUP}" ]] && echo resolved
+    # A service started again has another cgroup under the same name
+    stat -c %i "${CGROUPS}/${RESOLVED_CGROUP}" "${CGROUPS}/${TAILSCALED_CGROUP}" 2>/dev/null
+    # Its rule names the port a WireGuard tunnel sends from, which can change while it is up
+    [[ "$(tunnel_setting tunnel)" != nm:* ]] || timeout 10 wg show all listen-port 2>/dev/null
     nft list tables 2>/dev/null
 }
 
@@ -786,7 +857,7 @@ lookalike_notice() {
         --msgid "$(N_ 'A lookalike of one of your sites was held')" \
         "$(N_ 'A name that looks almost like a site you have a login for was not looked up. If the address your browser shows is the one you meant, allow it.')" critical)" || return 0
     # The answer is one a program of the account could make up: allowing a name asks for the password
-    [[ "${answer}" != "${user} allow" ]] || in_session "${user}" pkexec "${SELF}" lookalike-allow "${ident}"
+    [[ "${answer}" != "${user} allow" ]] || in_session "${user}" /usr/bin/pkexec "${SELF}" lookalike-allow "${ident}"
 }
 
 # --- The person's commands --------------------------------------------------------------------------------------
@@ -813,7 +884,7 @@ pick_tunnel() {
 set_it() { sudo "${HARDENING}" set "$@"; }
 
 ask() {
-    local name="$1" action="${2:-}" network="${3:-}" spec local_network=no header
+    local name="$1" action="${2:-}" network="${3:-}" spec local_network=no header status
     case "${name}" in
         pin-router)
             echo "At home, your router's hardware address is fixed, so that nothing on the network can take its place:"
@@ -849,7 +920,11 @@ ask() {
                     gum confirm --default=false "${header}" && local_network=yes
                     gum confirm "Turn the tunnel on?" && set_it tunnel on "${spec}" "${local_network}"
                     ;;
-                pause | "Open the login page (10 minutes)") pkexec "${SELF}" pause ;;
+                pause | "Open the login page (10 minutes)")
+                    /usr/bin/pkexec "${SELF}" pause
+                    status=$?
+                    ((status != 75)) || { /usr/bin/pkexec "${SELF}" pause-again; status=$?; }
+                    return "${status}" ;;
                 off | "Turn off") set_it tunnel off ;;
             esac
             ;;
@@ -909,6 +984,11 @@ status_json() {
 
 # Who is asking through pkexec or sudo
 CALLER="${PKEXEC_UID:-${SUDO_UID:-}}"
+if [[ -n "${CALLER}" ]]; then
+    case "${1:-} ${2:-}" in
+        "reconnect "* | "pin-again "* | "switch pin-router" | "switch vpn-routes" | "switch tunnel") need_root; apart "$@"; exit ;;
+    esac
+fi
 
 case "${1:-}" in
     ask) [[ $# -ge 2 && $# -le 4 ]] || usage; shift; ask "$@" ;;
@@ -973,6 +1053,9 @@ case "${1:-}" in
         ;;
     reconnect) need_root; locked tunnel_reconnect ;;
     pause) need_root; pause "${CALLER:-${2:-}}" ;;
+    pause-again) need_root; pause "${CALLER:-${2:-}}" again ;;
+    # What `pause` has the system start; polkit names no such command
+    pause-begin) need_root; [[ $# -eq 3 && "$2" =~ ^[0-9]+$ && "$3" =~ ^(once|again)$ ]] || usage; locked pause_begin "$2" "${3#once}" ;;
     lookalike-notice) need_root; [[ $# -eq 2 ]] || usage; lookalike_notice "$2" ;;
     lookalike-allow) need_root; [[ $# -eq 2 ]] || usage; "${HOLDER_OF_NAMES}" allow "$2" ;;
     # The name is on standard input, never on the command line

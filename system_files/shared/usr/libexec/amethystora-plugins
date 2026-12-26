@@ -213,6 +213,28 @@ cmd_remove() {
 }
 
 # What was frozen, one permission at a time: nothing is granted that was not answered with a y
+# Two permissions that together let files out are said together: 1 when the person does not keep both. PERM...
+together() {
+    local files=0 network=0 opens=0 p
+    for p in "$@"; do
+        [[ "${p}" == files=* ]] && files=1
+        [[ "${p}" == network=* ]] && network=1
+        [[ "${p}" == open ]] && opens=1
+    done
+    if ((files && network)); then
+        echo
+        gettext "These files and this network are allowed together: the plugin can send those files to those hosts."
+        echo
+        ask "$(gettext "Keep both?")" || return 1
+    fi
+    if ((files && opens)); then
+        echo
+        gettext "These files and opening addresses are allowed together: an address the plugin opens after your click can carry what those files say."
+        echo
+        ask "$(gettext "Keep both?")" || return 1
+    fi
+}
+
 consent() {
     local id="$1" digest="$2" inspected="$3" previous="$4" key a b
     local -a chosen=() asked=()
@@ -270,20 +292,10 @@ consent() {
             chosen+=("${perm}")
         fi
     done
-    local files=0 network=0 p
-    for p in "${chosen[@]}"; do
-        [[ "${p}" == files=* ]] && files=1
-        [[ "${p}" == network=* ]] && network=1
-    done
-    if ((files && network)); then
+    if ! together "${chosen[@]}"; then
+        gettext "Nothing was installed."
         echo
-        gettext "These files and this network are allowed together: the plugin can send those files to those hosts."
-        echo
-        ask "$(gettext "Keep both?")" || {
-            gettext "Nothing was installed."
-            echo
-            return 1
-        }
+        return 1
     fi
     echo
     if ! ask "$(gettext "Install it with only what you allowed?")"; then
@@ -511,6 +523,9 @@ cmd_grant() {
         fi
     done
     ((${#chosen[@]})) || { gettext "Nothing was allowed."; echo; return 0; }
+    local -a held=()
+    mapfile -t held < <("${HOST}" show "${id}" | awk -F'\t' '$1 == "granted" { print $2 }')
+    together "${held[@]}" "${chosen[@]}" || { gettext "Nothing was allowed."; echo; return 0; }
     /usr/bin/pkexec "${ROOT}" grant "${id}" "${digest}" "${chosen[@]}" >/dev/null
     export id
     eval_gettext "\${id} was given what you allowed."

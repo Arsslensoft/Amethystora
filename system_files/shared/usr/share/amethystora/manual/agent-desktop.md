@@ -61,7 +61,8 @@ the pill says **Agent asks you**. Its card shows the exact command and the agent
 ![Read the command, then allow it](media/agent-question-allow.webm)
 
 - **Allow** opens the terminal that runs it and sends what it prints back to the agent. A root command still asks for
-  your password there, from sudo.
+  your password there, from sudo. Allow does nothing in the first moment a question is in its place, so that a second
+  click meant for the one before it allows nothing.
 - **Not now** tells the agent no.
 - **A command too long for a card** is asked in the terminal, printed whole.
 

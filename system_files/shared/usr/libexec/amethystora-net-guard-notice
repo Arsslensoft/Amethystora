@@ -29,12 +29,13 @@ else
     first="disconnect=$(N_ 'Disconnect')"
 fi
 
-# As USER, in its own session
+# As USER, in its own session, and not waited for long: what runs there is the account's to stop. Commands are named by
+# their full path, since the session looks others up in folders the account can write to.
 in_session() {
     local user="$1" uid
     shift
     uid="$(id -u "${user}" 2>/dev/null)" || return 0
-    runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" "XDG_RUNTIME_DIR=/run/user/${uid}" \
+    timeout -k 2 20 runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" "XDG_RUNTIME_DIR=/run/user/${uid}" \
         systemd-run --user --collect --quiet --expand-environment=no -- "$@"
 }
 
@@ -43,9 +44,9 @@ in_session() {
 "${NOTIFY}" --security --private --action "${first}" --action "expected=$(N_ 'This is expected')" --action "open=$(N_ 'Open Security')" \
     --msgid-summary --footer "${footer}" "${summary}" "${text}" critical | while read -r user answer; do
     case "${answer}" in
-        disconnect) in_session "${user}" pkexec /usr/libexec/amethystora-net-guard-apply disconnect "${iface}" ;;
-        reconnect) in_session "${user}" pkexec /usr/libexec/amethystora-net-guard-apply reconnect "${uuid}" ;;
-        expected) in_session "${user}" pkexec /usr/libexec/amethystora-net-guard-apply expected "${ID}" ;;
+        disconnect) in_session "${user}" /usr/bin/pkexec /usr/libexec/amethystora-net-guard-apply disconnect "${iface}" ;;
+        reconnect) in_session "${user}" /usr/bin/pkexec /usr/libexec/amethystora-net-guard-apply reconnect "${uuid}" ;;
+        expected) in_session "${user}" /usr/bin/pkexec /usr/libexec/amethystora-net-guard-apply expected "${ID}" ;;
         open) in_session "${user}" /usr/bin/amethystora-security ;;
     esac
 done

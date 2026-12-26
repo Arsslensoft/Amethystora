@@ -23,7 +23,7 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import {Callers, hostOnly} from '../lib/caller.js';
 import {buttonRow, cardButton, retire} from '../pill/clock.js';
 import {plain} from '../pill/text.js';
-import {ANSWER_KEPT, PICTURE_MAX, QUESTION_KEPT, TEXT_READ, aboutFiles, askInput, isId, outcome, parseQuestion, pictureEnd} from './askmodel.js';
+import {ANSWER_KEPT, PICTURE_MAX, QUESTION_KEPT, TEXT_READ, aboutFiles, askInput, isId, outcome, parseQuestion, pictureEnd, placed, settled} from './askmodel.js';
 import {AGENT_TITLES, who} from './doingmodel.js';
 // The clipboard history's own header check, a copy of its file, which 20-tests.sh holds the same
 import {pictureFits} from './pictures.js';
@@ -47,8 +47,6 @@ const INTERFACE = `
 const ERROR = 'org.amethystora.Agent.Unavailable';
 // The question went unanswered (the screen locked, the features went off, the hour ran out): the tool server says so, and does not take it for a no
 const UNANSWERED = 'org.amethystora.Agent.Unanswered';
-// Milliseconds a question's Allow ignores a click after the question appears, so that one meant for a button that was there before it is not taken for it
-const SETTLE = 700;
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
 Gio._promisify(Gio.File.prototype, 'load_contents_async');
@@ -69,6 +67,8 @@ export class AgentAsk {
         this.plate = 'agent';
         this._mode = null;
         this._questions = [];
+        // The questions as the card shows them, and since when
+        this._placed = [];
         this._typed = '';
         // Routines were kept, paused or taken away (`ame agent routines`, the tools' gdbus): the desktop listens again. For the
         // account's own programs: an app in a sandbox is refused (lib/caller.js)
@@ -187,7 +187,6 @@ export class AgentAsk {
             this._reply(question, null);
             return GLib.SOURCE_REMOVE;
         });
-        question.since = GLib.get_monotonic_time();
         this._questions.push(question);
         this._sync();
     }
@@ -552,6 +551,8 @@ export class AgentAsk {
         this._api = api;
         const body = new St.BoxLayout({style_class: 'amethystora-pill-card-body amethystora-agent-card', orientation: Clutter.Orientation.VERTICAL});
         this._body = body;
+        // A new card: every button in it is where another thing was
+        this._placed = [];
         body.connect('destroy', () => {
             if (this._body !== body)
                 return;
@@ -576,8 +577,9 @@ export class AgentAsk {
             this._typed = this._entry.text;
         body.destroy_all_children();
         this._entry = null;
-        for (const question of this._questions)
-            body.add_child(this._questionBlock(question));
+        this._placed = placed(this._questions, this._placed, GLib.get_monotonic_time());
+        for (const {question, since} of this._placed)
+            body.add_child(this._questionBlock(question, since));
         if (this._mode)
             body.add_child(this._askBlock());
     }
@@ -604,8 +606,9 @@ export class AgentAsk {
         return label;
     }
 
-    // One question from the agent's tools: the exact command, the agent's reason as its own words, Allow and Not now
-    _questionBlock(question) {
+    // One question from the agent's tools: the exact command, the agent's reason as its own words, Allow and Not now. `since`: when it
+    // came to this place of the card
+    _questionBlock(question, since) {
         const block = new St.BoxLayout({style_class: 'amethystora-agent-act amethystora-agent-act-ask amethystora-agent-question', orientation: Clutter.Orientation.VERTICAL});
         const title = question.kind === 'change'
             ? _('May I change a setting?')
@@ -624,9 +627,9 @@ export class AgentAsk {
             : _('It runs in a terminal, and what it prints goes back to the agent.'), 'amethystora-agent-act-how'));
         block.add_child(buttonRow([
             cardButton(_('Not now'), () => this._reply(question, false), {small: true}),
-            // A click right after the question came is one meant for what was under the pointer before it
+            // A click right after the question came here is one meant for what was under the pointer before it
             cardButton(_('Allow'), () => {
-                if ((GLib.get_monotonic_time() - question.since) / 1000 >= SETTLE)
+                if (settled(since, GLib.get_monotonic_time()))
                     this._reply(question, true);
             }, {small: true, primary: true}),
         ]));

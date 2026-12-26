@@ -80,6 +80,32 @@ out="$(held -- sh -c 'cat .claude/id_ed25519' 2>&1 || true)"
 [[ "${out}" != *SECRETKEY* ]] || fail "a key was read through .claude"
 rm "${P}/.claude"
 
+# ...nor become one while the run starts, between its look at the folder and the mounts (audit 2026-12-26, A-4): another
+# program held in this project could do that. A run that meets the swap does not start, one that does not has the folder
+mkdir "${P}/real"
+echo plain >"${P}/real/id_ed25519"
+ln -s "${H}/.ssh" "${P}/link"
+python3 -I -c '
+import ctypes, os, sys
+os.chdir(sys.argv[1])
+os.rename("real", ".claude")
+libc = ctypes.CDLL(None)
+while True:  # RENAME_EXCHANGE: there is always one of the two
+    libc.renameat2(-100, b".claude", -100, b"link", 2)' "${P}" &
+swapper=$!
+listeners+=("${swapper}")
+started=0
+for _ in $(seq "${CLOSED_TEST_SWAPS:-40}"); do
+    out="$(held -- cat .claude/id_ed25519 2>&1 || true)"
+    [[ "${out}" != *plain* ]] || started=$((started + 1))
+    [[ "${out}" != *SECRETKEY* ]] || fail "a key was read through a link put there while the run started"
+done
+# None started would have proved nothing
+((started > 0)) || fail "no run started while the folder was swapped: ${out}"
+kill "${swapper}"
+wait "${swapper}" 2>/dev/null || true
+rm -rf "${P}/.claude" "${P}/link"
+
 # Nothing outside the project is written, and another folder of the home is not there
 held -- sh -c "echo x >'${H}/outside'; echo x >'${H}/other/note'; echo x >../sibling" >/dev/null 2>&1 || true
 [[ ! -e "${H}/outside" && ! -e "${H}/code/sibling" && "$(cat "${H}/other/note")" == mine ]] || fail "something outside the project was written"
@@ -194,6 +220,12 @@ held --trace "${H}/trace" -- sh -c "cat '${H}/.ssh/id_ed25519' >/dev/null 2>&1; 
 /usr/libexec/amethystora-agent-tools closed trace-summary --trace "${H}/trace" --project "${P}" --json "${H}/summary.json" >/dev/null
 jq -e '([.secrets[] | tostring | select(contains("id_ed25519"))] | length >= 1) and ([.programs[] | tostring | select(contains("true"))] | length >= 1)' \
     "${H}/summary.json" >/dev/null || fail "the record misses the key that was asked for: $(cat "${H}/summary.json")"
+
+# A program that starts bubblewrap itself is not taken for the sandbox's own setup, here and in a second phase
+held --then-offline --trace "${H}/trace2" -- sh -c "/usr/bin/bwrap --version; cat '${H}/.ssh/first'; true" --then sh -c "/usr/bin/bwrap --version; cat '${H}/.ssh/second'" >/dev/null 2>&1 || true
+/usr/libexec/amethystora-agent-tools closed trace-summary --trace "${H}/trace2" --project "${P}" --json "${H}/summary2.json" >/dev/null
+jq -e '(.secrets | tostring | contains("ssh/first") and contains("ssh/second")) and (.programs | tostring | contains("/usr/bin/bwrap")) and
+    (.programs | tostring | contains("agent-tools") | not)' "${H}/summary2.json" >/dev/null || fail "starting bwrap hid what came after it: $(cat "${H}/summary2.json")"
 
 # A file handed in read-only from the memory folder, as ame dev https hands its authority: readable there, never writable
 given="${XDG_RUNTIME_DIR}/closed-test.$$"

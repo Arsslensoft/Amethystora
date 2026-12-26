@@ -15,13 +15,14 @@ A plugin reaches only what it asked for and you allowed, and you can see, check 
 | `events` | Runs when the network, the power, the screen's lock, the light or dark style, or (asked for on its own) the app in front changes |
 | `network-local` | One service on your home network, by name and port, only while you are on a network you named home |
 | `change` | Settings of Control's it names, after a click, each recorded with its way back as the agent's changes are |
-| `window` | A window of its own, over Wayland only: no X11, no screen or sound capture, no portals. It is an ordinary window, so it can read what you copied last while it has the focus, and can look like any other window. A plugin that asks for a window cannot also ask for the network, but what it reads can reach any other plugin that shares a folder with it |
+| `window` | A window of its own, over Wayland only: no X11, no screen or sound capture, no portals. It is an ordinary window, so it can read what you copied last while it has the focus, and can look like any other window. A plugin that asks for a window cannot also ask for the network or to open an address, but what it reads can reach any other plugin that shares a folder with it |
 | `key` | One shortcut, which never takes one already in use |
 
 Never grantable: root, a raw bus, the whole home, another plugin's data, the keyring, the screen or microphone, and input.
 
-**Two permissions together are said aloud:** `files` with `network` means the plugin can send those files to those hosts. An
-allowed host is a way out, up to its limit of 1 MiB an hour unless it asked for more and you agreed.
+**Two permissions together are said aloud,** when you install a plugin and when you allow it more later: `files` with `network` means the plugin can send those files to those hosts. An
+allowed host is a way out, up to its limit of 1 MiB an hour unless it asked for more and you agreed. With `files` and `open`,
+an address it opens after your click can carry what it read.
 
 On a network that gives every computer a public address (a campus, some providers), a named host in this computer's own range
 counts as beside it and is refused too. Nothing is let through while this computer cannot read its own addresses.

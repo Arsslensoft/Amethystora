@@ -14,7 +14,7 @@ Only `on` (ame security usb on) keeps a list: there USBGuard blocks every device
 are the list. `locked` is GNOME's, which lets everything through while the screen is unlocked, and `off` blocks nothing:
 neither has anything to allow, and the changes refuse. pkexec runs it (org.amethystora.usb.policy): `list` without a
 password for the person at the machine, which tells them nothing their own /sys does not, and each change with an
-administrator's password, kept a few minutes so that allowing a dock's devices asks once. USBGuard's socket stays
+administrator's password: `allow` asks every time, `block` and `forget` keep it a few minutes. USBGuard's socket stays
 root's alone (IPCAllowedGroups= is empty), so this is the one way the desktop reaches it.
 
 A device is named by USBGuard's number for it while it is plugged in, and by its hash, which USBGuard makes of its

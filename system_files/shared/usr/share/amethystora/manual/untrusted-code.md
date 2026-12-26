@@ -34,7 +34,8 @@ ame security dissect FILE             # take a file apart without running it
 ```
 
 `inspect` runs nothing. It lists tasks an editor starts on opening the folder, install and build scripts, tool
-settings that name a program, agent settings, and links that lead outside. It does not read CMake files, CI workflows,
+settings that name a program, agent settings, containers that open your computer, the git settings and hooks of every
+repository inside, and links that lead outside. It does not read CMake files, CI workflows,
 editor plugins or what a listed script calls, so finding nothing proves nothing. In Files, right-click a folder and
 pick **Scripts, What would this run?**. A script run by `inspect-script` gets an empty folder, thrown away after.
 

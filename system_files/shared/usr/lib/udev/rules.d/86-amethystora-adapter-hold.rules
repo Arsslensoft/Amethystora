@@ -1,6 +1,7 @@
 # A network adapter plugged in while every screen is locked is not used until the screen is unlocked (ame security
-# adapter-hold): a device in a port of a locked computer can otherwise become its network. Only adapters on USB and
-# on ports the machine calls removable (Thunderbolt) are looked at; amethystora-adapter-hold says which are held,
+# adapter-hold): a device in a port of a locked computer can otherwise become its network. Only adapters on USB,
+# on ports the machine calls removable (Thunderbolt) and another computer at the end of a Thunderbolt or USB4 cable
+# (thunderbolt_net, whose parent is that bus, which no built-in adapter is on) are looked at; amethystora-adapter-hold says which are held,
 # and nothing is until the machine has started up (amethystora-adapter-hold-arm.service).
 SUBSYSTEM!="net", GOTO="amethystora_hold_end"
 # Only an adapter the helper was asked about left a file, so nothing runs for any other interface that goes
@@ -13,6 +14,7 @@ ACTION!="add", GOTO="amethystora_hold_end"
 ENV{DEVTYPE}=="gadget", GOTO="amethystora_hold_end"
 TEST!="/run/amethystora/adapter-hold/armed", GOTO="amethystora_hold_end"
 SUBSYSTEMS=="usb", GOTO="amethystora_hold_ask"
+SUBSYSTEMS=="thunderbolt", GOTO="amethystora_hold_ask"
 ATTRS{removable}=="removable", GOTO="amethystora_hold_ask"
 GOTO="amethystora_hold_end"
 LABEL="amethystora_hold_ask"

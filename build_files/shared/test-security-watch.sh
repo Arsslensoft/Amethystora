@@ -712,26 +712,44 @@ jq -se 'length == 2
     and any(.[]; .key == "decoy" and .level == "critical" and (.text | startswith("/usr/bin/restic read the decoy key")))' \
     <<<"${FOUND}" >/dev/null || fail "programs of another mount namespace: ${FOUND}"
 
-# An agent in a container of its own reads its login at each start, under its container's type: not said. The same file read by
-# any other program is, and so is another secret read in there
+# An agent in a container of its own reads its login at each start, in its volume: not said. The same file read by any other
+# program is, and so is another secret read in there, and the login in the home, or one of a profile, read by a container that
+# only has the type (audit 2026-12-26, R-2): any account may start one. A login of a profile the account gave a container is
+# recorded, and so is any where the audit rules name the file as the container sees it
 STEP=144
 of_type() { sed '/^type=SYSCALL/ s/ subj=[^ ]*/ subj=system_u:system_r:'"$1"':s0/'; }
 BOX=/var/home/alice/.local/share/containers/storage/volumes/amethystora-agent-site-1/_data
+PROFILES=/var/home/alice/.local/share/amethystora/agent-profiles
+mkdir -p "${R}/var/home/alice/.config/amethystora"
+echo '{"/var/home/alice/code/bot": {"mode": "container", "profile": "work"}, "/var/home/alice/x": {"mode": "project", "profile": "default"}}' \
+    >"${R}/var/home/alice/.config/amethystora/agent-sandbox.json"
+chown -R 4500:4500 "${R}/var/home/alice/.config"
 {
     opened 1631 91 /usr/local/bin/claude "${BOX}/.claude/.credentials.json" credentials | of_type amethystora_agent_box_t | hostmnt 0
     opened 1632 92 /usr/bin/node "${BOX}/.claude/.credentials.json" credentials | of_type unconfined_t | hostmnt 1
     opened 1633 93 /usr/bin/curl "${BOX}/.claude/.credentials.json" credentials | of_type container_t | hostmnt 0
     opened 1634 94 /usr/bin/python3.15 /var/home/alice/.kube/config credentials | of_type amethystora_agent_box_t | hostmnt 0
-    close 1639
+    opened 1635 95 /usr/bin/cat /var/home/alice/.claude/.credentials.json credentials | of_type amethystora_agent_box_t | hostmnt 0
+    opened 1636 96 /usr/bin/head "${PROFILES}/other/.claude/.credentials.json" credentials | of_type amethystora_agent_box_t | hostmnt 0
+    opened 1637 97 /usr/bin/tail "${PROFILES}/work/.claude/.credentials.json" credentials | of_type amethystora_agent_box_t | hostmnt 0
+    opened 1638 98 /usr/bin/less /var/home/alice/.claude/.credentials.json credentials | of_type amethystora_agent_box_t
+    # The same program and file as one only recorded, outside the container
+    opened 1639 99 /usr/bin/tail "${PROFILES}/work/.claude/.credentials.json" credentials | of_type unconfined_t | hostmnt 1
+    close 1640
 } >>"${AMETHYSTORA_WATCH_AUDIT}"
 before="$(wc -l <"${HISTORY}")"
 timeout 120 "${WATCH}" >/dev/null || fail "the run with reads in an agent's container failed"
 FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "credentials")')"
-jq -se 'length == 3
+jq -se 'length == 8
+    and all(.[] | select(.text | startswith("/usr/bin/tail read ") | not); .level == (if .text | startswith("/usr/bin/less read ") then "quiet" else "normal" end))
+    and ([.[] | select(.text | startswith("/usr/bin/tail read ")) | .level] | sort) == ["normal", "quiet"]
+    and any(.[]; .text | startswith("/usr/bin/cat read /var/home/alice/.claude/.credentials.json "))
+    and any(.[]; .text | startswith("/usr/bin/head read "))
     and any(.[]; .text | startswith("/usr/bin/node read ") and contains("an AI agent\u0027s token"))
     and any(.[]; .text | startswith("/usr/bin/curl read "))
     and any(.[]; .text | startswith("/usr/bin/python3.15 read /var/home/alice/.kube/config "))' \
     <<<"${FOUND}" >/dev/null || fail "reads in an agent's container: ${FOUND}"
+rm "${R}/var/home/alice/.config/amethystora/agent-sandbox.json"
 
 # Steps of one attack: a program run from the downloads and a secret read, for one account, are a chain,
 # said once; what the owner allowed builds none

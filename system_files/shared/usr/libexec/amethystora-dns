@@ -38,7 +38,8 @@
 # script is not used here, so `domains` (run by a root service that wakes on systemd-resolved's own signals, which say a link's
 # domains changed, and on `nmcli monitor`, as the portal's watcher does) takes the search domains a lease or router advertisement
 # gave a Wi-Fi or wired network off it, but those under a name only a network has (DOMAINS_KEPT). Never touched: a VPN's or Tailscale's, the connection's own DNS search domains
-# (ipv4.dns-search, ipv6.dns-search) and a domain routed on purpose, which begins with "~".
+# (ipv4.dns-search, ipv6.dns-search), among them the ones it routes on purpose, which begin with "~". A "~" says nothing of who
+# wrote it: a network can hand out "~com", which goes as "com" does.
 #
 # A pause is a third file, in /run, after the first in order and so over it: it empties the servers and
 # the route-only domain, and amethystora-dns-resume.timer takes it away again after ten minutes, as a
@@ -115,6 +116,9 @@ apply_networks() {
         nmcli connection up "${uuid}" ifname "${device}" >/dev/null ||
             echo "${device} could not connect again: it takes this up when it next connects" >&2
     done < <(nmcli -t -f DEVICE,TYPE,STATE,CON-UUID device 2>/dev/null)
+    # A WireGuard tunnel set again may send from another port, with no event for the block that names it. The service looks again,
+    # never this: what this started would go down with it
+    systemctl --no-block try-restart amethystora-net-hold.service || true
 }
 
 # A notification in the session, and on its button `ame security dns pause` in a terminal, which asks for
@@ -138,18 +142,23 @@ DOMAINS_KEPT='(^|\.)(local|lan|home|home\.arpa|internal|intranet|private|corp|lo
 
 # The search domains of each connected Wi-Fi and wired network that came from its lease or router advertisement, but those under
 # a name only a network has: see the top. Not a VPN's or Tailscale's (other kinds of device), nor those the connection itself
-# lists in its DNS search domains (ipv4.dns-search, ipv6.dns-search), nor the ones routed on purpose, which begin with "~".
+# lists in its DNS search domains (ipv4.dns-search, ipv6.dns-search), with the "~" of one routed on purpose or without.
 # Idempotent, and quiet when there is nothing to take off; resolved keeps what is set until the network goes away or
 # NetworkManager sets its domains again, which is when the watcher runs this once more. A network that is still connecting is
 # looked at too: NetworkManager hands resolved its domains before it calls the device connected.
 domains() {
-    local device type state uuid line own domain regex='^Link [0-9]+ \(([^)]+)\):(.*)$' all kept current
+    local device type state uuid line own vpn="" domain bare regex='^Link [0-9]+ \(([^)]+)\):(.*)$' all kept current
     command -v resolvectl >/dev/null || return 0
     command -v nmcli >/dev/null || return 0
+    # An IPsec VPN has no device of its own: NetworkManager puts its domains on the network it goes through
+    while IFS=: read -r uuid type; do
+        [[ "${type}" != vpn ]] || vpn+=" $(nmcli -g ipv4.dns-search,ipv6.dns-search,IP4.DOMAIN,IP4.SEARCHES,IP6.DOMAIN,IP6.SEARCHES connection show "${uuid}" 2>/dev/null | tr '|,\n' '   ')"
+    done < <(nmcli -t -f UUID,TYPE connection show --active 2>/dev/null)
     while IFS=: read -r device type state uuid; do
         [[ "${state}" == connected || "${state}" == "connecting"* ]] && [[ "${type}" =~ ^(ethernet|wifi)$ && -n "${uuid}" ]] || continue
         # What the connection itself lists, one domain to a word, whatever separates them
-        own=" $(nmcli -g ipv4.dns-search,ipv6.dns-search connection show "${uuid}" 2>/dev/null | tr ',\n' '  ' | tr '[:upper:]' '[:lower:]') "
+        own=" $(nmcli -g ipv4.dns-search,ipv6.dns-search connection show "${uuid}" 2>/dev/null | tr ',\n' '  ')${vpn} "
+        own="${own,,}"
         # `--` so that nothing a network or a connection names is taken for an option
         current="$(resolvectl domain -- "${device}")" || { echo "Could not read the search domains of ${device}" >&2; continue; }
         line="$(grep -m1 -E "${regex}" <<<"${current}" || true)"
@@ -157,7 +166,9 @@ domains() {
         read -ra all <<<"${BASH_REMATCH[2]}"
         kept=()
         for domain in "${all[@]}"; do
-            if [[ "${domain}" == "~"* || "${domain,,}" =~ ${DOMAINS_KEPT} || "${own}" == *" ${domain,,} "* ]]; then kept+=("${domain}"); fi
+            bare="${domain,,}"
+            bare="${bare#"~"}"
+            if [[ "${bare}" =~ ${DOMAINS_KEPT} || "${own}" == *" ${bare} "* || "${own}" == *" ~${bare} "* ]]; then kept+=("${domain}"); fi
         done
         ((${#kept[@]} < ${#all[@]})) || continue
         # An empty string clears the list
