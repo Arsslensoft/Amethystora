@@ -1199,8 +1199,12 @@ def check_account(uid, name, gid, home, trusted):
         return (json.loads(store.meta("findings", "[]")) + ([unread(name, reason)] if reason else []),
                 json.loads(store.meta("counts", "null")))
     last = float(store.meta("checked", "0"))
+    # Flatpak touches .changed at each change. It is compared with what it was before the last run began, and not with
+    # the time that run ended: a change made during the run, a clock that was set back and a file given an old date
+    # would all look read already. The ctime is the one an account cannot choose
     changed = lstat(base + "/.changed")
-    if time.time() - last < ACCOUNT_EVERY and (changed is None or changed.st_mtime <= last):
+    seen = "" if changed is None else f"{changed.st_ino} {changed.st_ctime_ns} {changed.st_mtime_ns}"
+    if 0 <= time.time() - last < ACCOUNT_EVERY and store.meta("changed") == seen:
         return json.loads(store.meta("findings", "[]")), json.loads(store.meta("counts", "null"))
     groups = "--init-groups"
     if subprocess.run(["id", "-nu", str(uid)], capture_output=True).returncode != 0:
@@ -1259,6 +1263,7 @@ def check_account(uid, name, gid, home, trusted):
     store.set_meta("cut", "0")
     store.tidy()
     store.set_meta("checked", str(time.time()))
+    store.set_meta("changed", seen)
     store.set_meta("findings", json.dumps(findings))
     store.set_meta("counts", json.dumps(counts))
     con.commit()

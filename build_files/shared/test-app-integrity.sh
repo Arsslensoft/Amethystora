@@ -401,6 +401,27 @@ grep -qE "^bob:(active|object|not-read)" <<<"${FOUND}" && fail "all put back, ye
 printf evil >"${BOBS}/files/share/data"
 touch "${OWN}/.changed"
 found "the account's file, changed again" "^bob:file:account:"
+# A change whose .changed is older than the end of the last run, as one made while that run was reading is: found all the same
+touch "${BOBS}/files/share/late"
+touch -d '1 hour ago' "${OWN}/.changed"
+found "a change made while the last run was reading" "^bob:file:account:.*:files/share/late"
+mv "${BOBS}/files/share/late" "${T}/late"
+touch -d '1 hour ago' "${OWN}/.changed"
+check
+grep -q "share/late" <<<"${FOUND}" && fail "a file that is gone again is still said: ${FOUND}"
+# A last run dated ahead of the clock, which was set back since, does not put the daily one off
+OWN_STATE="${STATE}/$(stat -c %u "${BOB}").db"
+python3 - "${OWN_STATE}" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute("UPDATE meta SET value = '99999999999' WHERE key = 'checked'")
+con.commit()
+PY
+check
+python3 - "${OWN_STATE}" <<'PY' || fail "a last run dated ahead of the clock kept the account from being read"
+import sqlite3, sys, time
+sys.exit(float(sqlite3.connect(sys.argv[1]).execute("SELECT value FROM meta WHERE key = 'checked'").fetchone()[0]) > time.time())
+PY
 
 # A name that is not text, which SQLite and JSON cannot keep, is a finding of its own and not a run that fails
 source_tree "${T}/bytes" org.example.Bytes
