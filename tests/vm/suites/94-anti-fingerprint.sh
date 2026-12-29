@@ -43,8 +43,32 @@ same() { if [[ "$2" == "$3" ]]; then ok "$1"; else not_ok "$1" "expected: $3" "f
 variable() { as_user "printenv $1"; }
 
 flatpak_app="$(flatpak list --system --app --columns=application 2>/dev/null | head -n 1)"
-# Whether a Flatpak app may talk to NAME on the system bus, from the permissions it would be started with
-bus_denied() { flatpak info --show-permissions "${flatpak_app}" | grep -qx "$1=none"; }
+# An app of nothing but a shell, on the runtime of one that is installed, whose maker asks for what the switch takes away and for
+# login1, which it does not: no app of the lab asks for them all, and one that never asked would be refused with the switch off too
+make_bus_app() {
+    local work ref runtime arch branch
+    ref="$(flatpak info --show-metadata "${flatpak_app}" | sed -n 's/^runtime=//p' | head -n 1)"
+    IFS=/ read -r runtime arch branch <<<"${ref}"
+    work="$(mktemp -d -p /var/tmp)"
+    flatpak build-init --arch="${arch}" "${work}/app" org.vmlab.Bus "${runtime}" "${runtime}" "${branch}" &&
+        printf '#!/bin/sh\nexec "$@"\n' | install -Dm755 /dev/stdin "${work}/app/files/bin/run" &&
+        flatpak build-finish "${work}/app" --command=run --system-talk-name=org.freedesktop.hostname1 \
+            --system-talk-name=org.freedesktop.UDisks2 --system-talk-name=org.freedesktop.login1 &&
+        flatpak build-export "${work}/repo" "${work}/app" && flatpak build-bundle "${work}/repo" "${work}/bus.flatpak" org.vmlab.Bus &&
+        flatpak install --system -y --noninteractive --no-related "${work}/bus.flatpak"
+    local status=$?
+    rm -rf "${work}"
+    return "${status}"
+}
+# What that app, started now as the account, reaches of the system bus: the names that answer it
+reaches() {
+    local name out=""
+    for name in hostname1 UDisks2 login1; do
+        in_session "flatpak run org.vmlab.Bus gdbus call --system --timeout 20 -d org.freedesktop.${name} -o / \
+            -m org.freedesktop.DBus.Peer.Ping" >/dev/null 2>&1 && out+="${name} "
+    done
+    echo "${out% }"
+}
 
 if [[ "${SUITE_PHASE}" == 1 ]]; then
     security_on WATCHER
@@ -52,6 +76,10 @@ if [[ "${SUITE_PHASE}" == 1 ]]; then
     new_drift >"${STATE}/drift.base"
     user_bus gsettings set org.gnome.system.location enabled true
     settings >"${STATE}/before"
+    if [[ -n "${flatpak_app}" ]]; then
+        if said="$(make_bus_app 2>&1)"; then ok "an app that asks for the names is installed"; else not_ok "an app that asks for the names is installed" "${said}"; fi
+        same "off, it reaches what its maker asked for" "$(reaches)" "hostname1 UDisks2 login1"
+    fi
     check "the switch is off as the image ships" test "$("${H}" status --json | jq -r .level)" == off
     same "the report has it, off" "$(row | cut -d: -f1)" off
 
@@ -59,6 +87,7 @@ if [[ "${SUITE_PHASE}" == 1 ]]; then
     same "its level is standard" "$("${H}" status --json | jq -r .level)" standard
     same "a new login's tools are asked not to track" "$(variable DO_NOT_TRACK) $(variable GOTELEMETRY)" "1 off"
     same "location is still the account's" "$(location writable)" true
+    [[ -z "${flatpak_app}" ]] || same "a Flatpak app that asks for the computer's name is refused it, and nothing else" "$(reaches)" "UDisks2 login1"
     watcher_accepts standard
 
     check "ame security anti-fingerprint strict" in_terminal 120 "Make Anti" y -- ame security anti-fingerprint strict
@@ -68,9 +97,9 @@ if [[ "${SUITE_PHASE}" == 1 ]]; then
     same "location is off, and the account cannot turn it on" "$(location get) $(location writable)" "false false"
     for unit in rpm-ostree-countme.timer fwupd-refresh.timer; do same "${unit} is masked" "$(systemctl is-enabled "${unit}" 2>/dev/null)" masked; done
     same "NetworkManager gives each network its own address" \
-        "$(NetworkManager --print-config 2>/dev/null | grep -c 'cloned-mac-address=stable')" "$(grep -c 'cloned-mac-address=stable' /usr/share/amethystora/network/60-amethystora-mac.conf)"
+        "$(NetworkManager --print-config 2>/dev/null | sed -n '/^\[connection-amethystora-mac\]/,/^$/p' | grep -c 'cloned-mac-address=stable$')" 2
     if [[ -n "${flatpak_app}" ]]; then
-        for name in org.freedesktop.hostname1 org.freedesktop.GeoClue2 org.freedesktop.UDisks2; do check "${flatpak_app} is kept from ${name}" bus_denied "${name}"; done
+        same "...and the list of disks at strict" "$(reaches)" login1
         check "...and has the variables" bash -c "flatpak info --show-permissions '${flatpak_app}' | grep -qx DO_NOT_TRACK=1"
     else
         skip "no Flatpak app is installed to ask for its permissions"
@@ -106,6 +135,10 @@ check "ame security anti-fingerprint off" in_terminal 120 "Turn Anti" y -- ame s
 same "its level is off" "$("${H}" status --json | jq -r .level)" off
 if difference="$(diff "${STATE}/before" <(settings))"; then ok "every setting is what it was before"; else not_ok "off left something changed" "${difference}"; fi
 check "no record is left" test ! -s /var/lib/amethystora/anti-fingerprint-state
+if [[ -n "${flatpak_app}" ]]; then
+    same "the app reaches what its maker asked for again" "$(reaches)" "hostname1 UDisks2 login1"
+    flatpak uninstall --system -y --noninteractive org.vmlab.Bus >/dev/null 2>&1
+fi
 as_user "printenv DO_NOT_TRACK" >/dev/null && not_ok "a new login still has the variables" || ok "a new login has none of the variables"
 watcher_accepts off
 user_bus gsettings reset org.gnome.system.location enabled

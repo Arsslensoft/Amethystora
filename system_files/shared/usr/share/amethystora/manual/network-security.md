@@ -225,7 +225,8 @@ An app that looks names up over its own encrypted DNS, or connects to an address
 - **An account you sign in to** knows you, wherever you sign in from.
 - **Your internet address**, which only a [VPN](#the-tunnel-away-from-home) hides, with the languages your browser asks for.
 - **Your graphics card's brand** and the size of your browser's window.
-- **Programs outside Flatpak** read what they like about the computer.
+- **Programs outside Flatpak** read what they like about the computer, and so may a Flatpak app installed for your account alone
+  (`flatpak install --user`), which Flatpak keeps from the system's rules. Apps from the store are installed for everyone.
 - **Being unusual**: few people use these settings, so a site that looks closely can see that they are on. For browsing that
   has to be anonymous, use the Tor Browser.
 
