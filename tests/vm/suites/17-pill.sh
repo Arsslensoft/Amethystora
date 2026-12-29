@@ -5,6 +5,7 @@
 # which a lab-only extension of the test account opens (never in the image):
 #   - idle, the pill is GNOME's clock; a test media player makes it "now playing", with its card and Pause;
 #   - the plate changes width without a relayout per frame, and with reduce motion only fades;
+#   - with the pointer on it, its two ends slide out with the date and the time, and what it shows stays where it is;
 #   - the quick timer from the calendar, over the music; it rings, and it survives the screen being locked;
 #   - a recording through GNOME's own recorder: the pill, the screen's dot, the glow and quiet, and Stop;
 #   - sharing (Mutter's screen cast), the microphone, the camera and the location in the dots;
@@ -232,6 +233,36 @@ ev "${P}.timer.cancel(); 'cancelled'" >/dev/null
 in_session "ame desktop comfort reduce-motion off" >/dev/null
 ev "global.force_animations = ${FORCED:-false}; 'restored'" >/dev/null
 wait_for 5 playing
+
+# --- 4b: the date and the time, with the pointer on a busy pill ------------------------------------------------------
+WINGS="${P}.clock.actor.wings"
+ends_out() { [[ "$(ev "${WINGS}.isOpen && !${WINGS}.moving")" == true ]]; }
+ends_in() { [[ "$(ev "!${WINGS}.isOpen && !${WINGS}.moving")" == true ]]; }
+middle_at() { ev "Math.round(${P}.clock.actor.shown.get_transformed_position()[0])"; }
+calendar_open() { [[ "$(ev "${PILL_ACTOR}.menu.isOpen")" == true ]]; }
+calendar_shut() { [[ "$(ev "${PILL_ACTOR}.menu.isOpen")" == false ]]; }
+ev "global.force_animations = true; 'forced'" >/dev/null
+keys move:0.5,0.6
+check "4b with the pointer away the ends are in" wait_for 5 ends_in
+before="$(middle_at)"
+keys "move:$(where "${P}.clock.actor.shown")"
+check "4b with the pointer on it they slide out" wait_for 5 ends_out
+same "4b what it shows has not moved" "$(middle_at)" "${before}"
+said="$(ev "${WINGS}.words.join('|')")"
+clock_words="$(ev "${PILL_ACTOR}._clockDisplay.text")"
+[[ "${said}" =~ ^.*[0-9].*\|.*[0-9]:[0-5][0-9].*$ ]] && ok "4b the date at the left, the time at the right" ||
+    not_ok "4b the date at the left, the time at the right" "${said}" "the clock: ${clock_words}"
+keys "move:$(where "${WINGS}.actors[0]")"
+sleep 1
+check "4b they stay with the pointer on the date" ends_out
+keys "click:$(where "${WINGS}.actors[1].words")"
+check "4b a click on the time opens the calendar" wait_for 5 calendar_open
+keys esc
+check "4b ...which closes" wait_for 5 calendar_shut
+keys move:0.5,0.6
+check "4b with the pointer gone they go in" wait_for 5 ends_in
+same "4b and what it shows is where it was" "$(middle_at)" "${before}"
+ev "global.force_animations = ${FORCED:-false}; 'restored'" >/dev/null
 
 # --- 5-7: the timer ------------------------------------------------------------------------------------------------
 keys super+v

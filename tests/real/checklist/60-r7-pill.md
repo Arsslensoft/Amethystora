@@ -96,6 +96,12 @@ where an item changes a setting, put it back with the command in its flags. Mark
 - [x] R7-PILL-61 A drag that jumps. How: drag a file to the pill so that the tiles show, then fling the pointer far away in one movement. Expect: they close, and `journalctl --user -b | grep -c "CRITICAL"` shows nothing new from the pill. → PASS (headless GNOME Shell 51 on the real machine, beta-45.20261103 with main on the /usr overlay): Drag from Nautilus to the pill (tiles open), then pointer flung to 1800,1000 in one move: tiles closed (card false, activity back to moving); no new CRITICAL lines in shell.log (4 before, 4 after)
 - [-] R7-PILL-62 With a flat battery's activity in the union (after the merge with the sturdy group). How: let the battery fall to its last percent. Expect: the flat plate first; a call or a recording started meanwhile still comes before it and alone; Present sits beside it as a bubble. → N/A: needs a battery (desktop M910q has none); logic of the flat plate not exercised
 
+## The time while the pill is busy
+
+- [ ] R7-PILL-65 The ends slide out. How: with music or a timer in the pill, rest the pointer on it, on the date, on the time, then leave. Expect: the date at the left and the time at the right, the middle does not move, they stay while the pointer is on them and go in after. In the islands, segments and capsule styles the button's own piece opens with them, and its glass too. → NOT DONE: real machine (headless, 2026-12-29: passes)
+- [ ] R7-PILL-66 Passing by. How: sweep the pointer over the pill on the way to something else. Expect: nothing opens. → NOT DONE: real machine (headless, 2026-12-29: passes)
+- [ ] R7-PILL-67 Clicks. How: with the ends out, click the pill's button, the date, the time and the bubble beside it. Expect: the button's own action, the calendar twice, the bubble's card. → NOT DONE: real machine
+
 ## Costs
 
 - [ ] R7-PILL-53 Idle. How: nothing happening for ten minutes, with GNOME's Performance HUD or `perf top`. Expect: no frames and no wakeups from the pill. → NOT DONE: 10-minute HUD/perf run not done. Quick check: idle shell (no pill activity, music off) gave 3 stage paints in 10 s, which the 5 s meters tick explains; the pill's own part cannot be isolated this way
