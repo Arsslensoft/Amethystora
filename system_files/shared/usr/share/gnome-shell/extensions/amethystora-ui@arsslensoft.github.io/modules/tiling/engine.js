@@ -17,7 +17,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {adjustAnimationTime} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 import * as Layout from './layout.js';
-import {Arrivals} from './arrivals.js';
+import {Arrivals, isClipboardTool} from './arrivals.js';
 import {Back} from './back.js';
 import {Folds} from './folds.js';
 import {Pairs} from './pairs.js';
@@ -319,7 +319,7 @@ export class Engine {
     tileable(window) {
         if (!window || window.is_override_redirect() || window.get_window_type() !== Meta.WindowType.NORMAL)
             return false;
-        if (window.get_transient_for() || window.is_on_all_workspaces() || this.floating.has(window) || isPreviewer(window))
+        if (window.get_transient_for() || window.is_on_all_workspaces() || this.floating.has(window) || isPreviewer(window) || isClipboardTool(window))
             return false;
         return true;
     }
@@ -351,6 +351,9 @@ export class Engine {
         let drawn = false;
         window.get_compositor_private()?.connectObject('first-frame', () => {
             drawn = true;
+            // wl-copy and wl-paste wait for the keyboard, and are gone the moment they had it
+            if (isClipboardTool(window))
+                activate(window);
             if (!info.fresh && !info.elsewhere && (this.isTiled(window) || this.floating.has(window)) &&
                 !this.arrivals?.held(window, info))
                 activate(window);
@@ -627,6 +630,7 @@ export class Engine {
     }
 
     _unmanaging(window) {
+        this.arrivals?.forget(this.info(window));
         this.widths?.forget(window);
         this.back?.forget(window);
         if (this._focused === window)
@@ -1260,6 +1264,9 @@ export class Engine {
 
     _focusChanged() {
         const window = global.display.focus_window;
+        // A clipboard tool has the keyboard for a moment: the window the person is in stays the one the strip shows
+        if (window && isClipboardTool(window))
+            return;
         // A window that waits (R8-01) was given the keyboard by Mutter as it mapped: it goes back, and the strip stays.
         // Given it again after that, it is the person's doing: an ordinary window from then on
         const arriving = window ? this._info.get(window) : null;
