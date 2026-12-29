@@ -11,6 +11,7 @@
 // window started from the focused window (a command typed in a terminal): its process descends from the focused
 // one's, a window a rule of the person's gives the keyboard, and a prompt (a keyring, a password, an askpass:
 // isPrompt) which a person waits for. A window with a parent from another app, and a dialog, are held like any other.
+// Never held either: the window of a clipboard tool (wl-copy and wl-paste: isClipboardTool), which is no window to a person.
 //
 // An activation token of Wayland (id <uuid>_TIME<n>) says nothing: every gtk_window_present() makes one, and Mutter
 // itself honours only the ones backed by the keyboard focus. So a window with one is held like the rest. If Mutter
@@ -82,6 +83,16 @@ export function isPrompt(wmClass, appId) {
     return [wmClass, appId].some(name => !!name && PROMPTS.test(name.replace(/\.desktop$/, '')));
 }
 
+// Whether a window is wl-clipboard's: a see-through pixel that wl-copy and wl-paste open for a moment, since Mutter lets
+// only the window with the keyboard reach the clipboard. Held, it cannot do its work, and the pill named a program nobody
+// opened (a terminal program copying what was selected starts it apart from itself, so the ancestry does not know it).
+// Before 2.3 it had a title and no app id
+const CLIPBOARD_TOOL = 'io.github.bugaevc.wl-clipboard';
+export function isClipboardTool(window) {
+    const wmClass = window.get_wm_class();
+    return wmClass === CLIPBOARD_TOOL || (!wmClass && window.get_title() === 'wl-clipboard');
+}
+
 // The parent's pid in a /proc/PID/stat line ("pid (name) state ppid ..."), or 0; the name may hold spaces and brackets
 export function parentOf(stat) {
     const close = stat.lastIndexOf(')');
@@ -135,6 +146,7 @@ export class Arrivals {
         for (const [window, info] of this._engine._info ?? []) {
             if (info.arrival?.held)
                 window.disconnectObject(info.arrival);
+            this._endNotice(info.arrival);
         }
     }
 
@@ -255,6 +267,18 @@ export class Arrivals {
         return true;
     }
 
+    // The window is closing: a line in the pill that says it waits would lead nowhere
+    forget(info) {
+        this._endNotice(info?.arrival);
+    }
+
+    _endNotice(arrival) {
+        if (arrival?.notice)
+            this._engine.tiling._ext.modules?.get('pill')?.endNotice?.(arrival.notice);
+        if (arrival)
+            arrival.notice = null;
+    }
+
     // The window was asked for after all, or the person went to it: an ordinary window from now on
     release(window, info, {focus = true} = {}) {
         const arrival = info.arrival;
@@ -262,6 +286,7 @@ export class Arrivals {
             return;
         arrival.held = false;
         window.disconnectObject(arrival);
+        this._endNotice(arrival);
         if (focus && this._engine._info?.get(window) === info)
             Main.activateWindow(window);
     }
@@ -282,6 +307,8 @@ export class Arrivals {
         const stamp = now();
         // The first window after a shortcut of the person's
         if (arrival.shortcut)
+            return true;
+        if (isClipboardTool(window))
             return true;
         // A prompt
         if (isPrompt(window.get_wm_class(), window.get_sandboxed_app_id()))
@@ -304,7 +331,7 @@ export class Arrivals {
         };
         const pill = this._engine.tiling._ext.modules?.get('pill');
         if (pill?.notice)
-            pill.notice(_('%s is waiting').format(name), 'focus-windows-symbolic', WAITING_S, '', show, {label: _('Show'), run: show});
+            info.arrival.notice = pill.notice(_('%s is waiting').format(name), 'focus-windows-symbolic', WAITING_S, '', show, {label: _('Show'), run: show});
         else
             window.set_demands_attention();
     }

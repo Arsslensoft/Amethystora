@@ -11,6 +11,7 @@
 #   - a link and a call from a stand-in phone, through the phone link's listeners;
 #   - an update staged as suite 89 stages one, never by hand;
 #   - the apps the computer comes with, while they install, through stand-ins for the unit, a list and a deploy;
+#   - a copy made while typing (wl-copy) says nothing, and a window that waits takes its line along when it closes;
 #   - the battery's view, live off and on, and ten disables and enables that leave nothing behind.
 # The lab draws without a GPU, where GNOME turns animations off by itself: the motion steps force them on
 # (global.force_animations) and put the switch back.
@@ -121,12 +122,23 @@ APPS_HERE=""
 cleanup() {
     ev "global.force_animations = ${FORCED:-false}; 'restored'" >/dev/null 2>&1
     [[ -z "${APPS_HERE}" ]] || apps_cleanup
+    typing_stops
     gs reset org.gnome.desktop.a11y.interface reduced-motion
     if [[ -n "${STAGED_HERE}" ]]; then
         rpm-ostree cleanup --pending >/dev/null 2>&1
         unshare -m sh -c 'mount -o remount,rw /sysroot && ostree refs --repo=/sysroot/ostree/repo --delete vmlab/pill' >/dev/null 2>&1
         systemctl start uupd.timer 2>/dev/null
     fi
+}
+# A key every fifth of a second from a keyboard of the shell's own, until typing_stops: the lab is slow, and only a window
+# that opens within a second and a half of a key waits
+typing_stops() { ev "(() => { if (globalThis.vmlabTypes) imports.gi.GLib.source_remove(globalThis.vmlabTypes); globalThis.vmlabTypes = 0; return 'still'; })()" >/dev/null 2>&1; }
+typing_starts() {
+    typing_stops
+    ev "(() => { const {Clutter: C, GLib} = imports.gi;
+        globalThis.vmlabTypist ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE);
+        globalThis.vmlabTypes = GLib.timeout_add(0, 200, () => { for (const s of [C.KeyState.PRESSED, C.KeyState.RELEASED]) globalThis.vmlabTypist.notify_keyval(GLib.get_monotonic_time(), C.KEY_a, s); return true; });
+        return 'typing'; })()" >/dev/null
 }
 trap cleanup EXIT
 
@@ -593,6 +605,44 @@ no_apps() { [[ "$(st .apps.view)" == null ]] && ! activity_is apps; }
 check "16b it goes after ten seconds" wait_for 20 no_apps
 apps_cleanup
 APPS_HERE=""
+
+# --- 16c: copying while typing, and a window that waits -----------------------------------------------------------------
+# wl-copy and wl-paste open a pixel of a window to reach the clipboard: held as a window nobody asked for, the copy was
+# never made and the pill said "io.github.bugaevc.wl-clipboard is waiting" for a minute
+in_front() { [[ "$(ev "global.display.focus_window?.get_wm_class() ?? ''")" == "$1" ]]; }
+line_now() { ev "${P}._activities.get('waiting')?.text ?? ''"; }
+tiling_runs() { [[ "$(ev "!!${UI}.get('tiling')?.engine?.arrivals")" == true ]]; }
+line_waits() { [[ "$(line_now)" == *" is waiting" ]]; }
+no_line() { [[ -z "$(line_now)" ]]; }
+window_named() { [[ "$(ev "global.get_window_actors().some(a => a.meta_window.get_title() === '$1')")" == "$2" ]]; }
+user_bus systemd-run --user --quiet --collect --unit=vmlab-typist kitty --config NONE -o confirm_os_window_close=0 sh -c 'cat >/dev/null'
+if ! wait_for 30 tiling_runs; then
+    not_ok "16c the tiling runs" "$(gs get org.gnome.shell.extensions.amethystora-ui.tiling keep-typing-focus)"
+elif ! wait_for 30 in_front kitty; then
+    not_ok "16c a terminal to type in" "in front: $(ev "global.display.focus_window?.get_wm_class() ?? 'nothing'")"
+else
+    ev "(() => { const a = ${P}._activities; globalThis.vmlabLines = []; const set = a.set; a.set = function (key, value, ...rest) { if (key === 'waiting' && value) globalThis.vmlabLines.push(value.text); return set.call(this, key, value, ...rest); }; return 'watched'; })()" >/dev/null
+    typing_starts
+    for board in "" --primary; do
+        user_bus systemd-run --user --quiet --collect -- wl-copy --foreground ${board} "vmlab-typed${board}"
+        sleep 2
+        same "16c copied while typing${board:+ (${board#--})}" "$(user_bus timeout 10 wl-paste --no-newline ${board} 2>&1)" "vmlab-typed${board}"
+    done
+    same "16c the pill said nothing of it" "$(ev "globalThis.vmlabLines.join()")" ""
+    check "16c the keyboard is back in the terminal" wait_for 5 in_front kitty
+    same "16c the strip never took it in" "$(ev "${UI}.get('tiling').engine.strips().some(s => s.windows.some(w => (w.get_wm_class() ?? '').includes('wl-clipboard')))")" false
+    # Any other window still waits, and its line is gone with it
+    user_bus systemd-run --user --quiet --collect --unit=vmlab-waits zenity --info --title vmlab-waits --text vmlab
+    check "16c another app's window waits" wait_for 30 line_waits
+    check "16c ...and the keyboard stays" in_front kitty
+    typing_stops
+    user_bus systemctl --user stop vmlab-waits
+    check "16c it closed" wait_for 10 window_named vmlab-waits false
+    check "16c its line went with it" wait_for 3 no_line
+    ev "delete ${P}._activities.set; 'as it was'" >/dev/null
+fi
+typing_stops
+user_bus systemctl --user stop vmlab-waits vmlab-typist >/dev/null 2>&1
 
 # --- 17-19: the battery, live off, ten disables and enables ------------------------------------------------------------
 keys "move:$(where "Main.panel.statusArea.quickSettings._system")"

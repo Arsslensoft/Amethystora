@@ -87,6 +87,21 @@ const config = {config: {keepTyping: true}};
         A.isPrompt('pinentry-gnome3', null) && A.isPrompt('ssh-askpass', null) && A.isPrompt('x11-ssh-askpass', null), 'keyring, polkit, pinentry and askpass prompts');
     check(!A.isPrompt('Xdg-desktop-portal-gtk', null) && !A.isPrompt(null, 'org.freedesktop.impl.portal.desktop.gnome'), 'a portal\'s dialog is held like any');
     check(!A.isPrompt('firefox', 'org.mozilla.firefox') && !A.isPrompt('kitty', null) && !A.isPrompt(null, null), 'an ordinary window is no prompt');
+    // wl-copy's and wl-paste's pixel is held by nothing, however old they are; an app that says the same in its title is an app
+    const named = (wmClass, title) => ({get_wm_class: () => wmClass, get_title: () => title});
+    check(A.isClipboardTool(named('io.github.bugaevc.wl-clipboard', 'wl-clipboard')) && A.isClipboardTool(named(null, 'wl-clipboard')), 'wl-clipboard, with an app id and before it had one');
+    check(!A.isClipboardTool(named('kitty', 'wl-clipboard')) && !A.isClipboardTool(named(null, null)) && !A.isClipboardTool(named('firefox', 'Firefox')), 'other windows are no clipboard tool');
+    // The pill's line goes with the window it is about, once, and no other line does
+    const ended = [];
+    const arrivals = Object.create(A.Arrivals.prototype);
+    arrivals._engine = {tiling: {_ext: {modules: new Map([['pill', {endNotice: notice => ended.push(notice)}]])}}};
+    const told = {arrival: {held: true, notice: 'line'}};
+    arrivals.forget(told);
+    arrivals.forget(told);
+    arrivals.forget({arrival: {held: true}});
+    arrivals.forget({});
+    arrivals.forget(null);
+    check(ended.join() === 'line', `a waiting window that closes takes its line along: ${ended.join()}`);
     check(A.SHORTCUT_MS === 5000, 'a shortcut of the person\'s asks for five seconds, of one window');
     // The parent in /proc/PID/stat, whatever the program's name holds
     check(A.parentOf('4242 (bash) S 4100 4242 4242 0 -1') === 4100, 'stat: plain');
