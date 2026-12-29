@@ -155,6 +155,10 @@ stand_in; printf 'PROCESSES=on\nbalanced\n' >"${DIR}/security"; refused "a profi
 stand_in; echo "firewall-away on" >"${DIR}/hardening"; refused "a hardening switch a build cannot set"
 stand_in; echo "lockout off" >"${DIR}/hardening"; refused "the image's own protection turned off"
 stand_in; echo "block-webcam on" >"${DIR}/hardening"; refused "hardening outside a build"
+# Which of the words each switch with levels takes, all said at once
+stand_in; printf 'anti-fingerprint on\nanti-fingerprint high\nkernel standard\nkernel on\npackage-cooldown standard\nblock-webcam strict\nblock-webcam\nanti-fingerprint standard\nkernel strict\n' >"${DIR}/hardening"
+out="$("${POLICY}" "${DIR}" --root "${ROOT}" 2>&1 || true)"
+[[ "$(grep -c 'is not one a build can set' <<<"${out}")" == 7 ]] || { echo "the words of the switches with levels: ${out}"; exit 1; }
 stand_in; echo "automatic=off" >"${DIR}/updates"; refused "the updates outside a build"
 stand_in; echo "x" >"${DIR}/build.sh"; refused "a script"
 desktop '{"version": 1, "set": {"idle-delay": -1}}' "a negative delay"

@@ -1797,6 +1797,28 @@ COMMAND="ame security browser privacy"
 report optional browser-privacy "$(/usr/libexec/amethystora-browser-policy status privacy)" "$(gettext "Browser data collection")" \
     "$(gettext "Firefox and the other browsers do not send usage data, studies or sponsored-content pings to their makers")"
 
+# Anti-fingerprinting: the level of the switch, and the tracker blocker beside it, which can be paused or missing while the rest is on
+FINGERPRINT="$(/usr/libexec/amethystora-anti-fingerprint status --json 2>/dev/null)"
+FINGERPRINT_LEVEL="$(jq -r '.level // "off"' <<<"${FINGERPRINT:-{\}}" 2>/dev/null)"
+FINGERPRINT_STATE=on
+case "${FINGERPRINT_LEVEL}" in
+    standard) FINGERPRINT_TEXT="$(gettext "Standard: networks, browsers, developer tools and Flatpak apps say less about this computer")" ;;
+    strict) FINGERPRINT_TEXT="$(gettext "Strict: networks, browsers, developer tools and Flatpak apps say as little about this computer as they can")" ;;
+    *)
+        FINGERPRINT_STATE=off
+        FINGERPRINT_TEXT="$(gettext "Networks, browsers, developer tools and apps say less about this computer, and known trackers' names do not resolve")"
+        ;;
+esac
+case "$(jq -r '.blocker // "off"' <<<"${FINGERPRINT:-{\}}" 2>/dev/null)" in
+    on) FINGERPRINT_NOTE="$(gettext "Known trackers' names do not resolve.")" ;;
+    paused) FINGERPRINT_NOTE="$(gettext "Trackers are not blocked until the pause ends by itself, ten minutes after it began.")" ;;
+    missing) FINGERPRINT_NOTE="$(gettext "Trackers are not blocked: this image does not have the blocker yet.")" ;;
+    failed) FINGERPRINT_NOTE="$(gettext "Trackers are not blocked: the blocker does not run.")" ;;
+    *) FINGERPRINT_NOTE="" ;;
+esac
+COMMAND="ame security anti-fingerprint"
+report optional anti-fingerprint "${FINGERPRINT_STATE}" "$(gettext "Anti-fingerprinting")" "${FINGERPRINT_TEXT}${FINGERPRINT_NOTE:+. ${FINGERPRINT_NOTE}}"
+
 # Site checking: Osprey allowed in browsers (OSPREY), and which of this account's own browsers have it, read
 # from their profiles: Firefox's list of extensions, the others' folder for its ID
 OSPREY_IN=()

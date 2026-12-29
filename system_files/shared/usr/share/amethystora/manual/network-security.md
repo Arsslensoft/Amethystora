@@ -170,6 +170,16 @@ Avahi, which lets printers and other devices find this machine by name, still an
 network, as it can be told about interfaces and not networks. `ame security network-daemons` turns it off
 ([Stricter settings](security-switches.md#stricter-settings)).
 
+## Anti-fingerprinting
+
+Sites, trackers and networks can recognise a computer without a cookie, by what it says about itself. This makes it say less,
+and blocks known trackers. It is **off by default**, and has a page of its own: [Anti-fingerprinting](anti-fingerprinting.md).
+
+```bash
+ame security anti-fingerprint standard   # what costs little
+ame security anti-fingerprint off        # everything back as it was
+```
+
 ## Short names
 
 A name without a dot, `nas` or `printer`, is not asked of the devices on the network (LLMNR): any of them may answer

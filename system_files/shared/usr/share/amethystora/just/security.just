@@ -1231,6 +1231,11 @@ no-coredumps ACTION="":
 package-cooldown ACTION="":
     @/usr/libexec/amethystora-hardening ask package-cooldown "${1:-}"
 
+# Fewer things that tell this computer apart from others, for networks, browsers, tools and apps, and known trackers blocked
+[positional-arguments]
+anti-fingerprint ACTION="" NAME="":
+    @/usr/libexec/amethystora-hardening ask anti-fingerprint "${1:-}" ${2:+"${2}"}
+
 # Homebrew checking each bottle's build attestation; needs gh and a GitHub login
 [positional-arguments]
 brew-attestations ACTION="":

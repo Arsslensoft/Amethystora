@@ -1,0 +1,4 @@
+# Written by `ame security anti-fingerprint strict` (/usr/libexec/amethystora-hardening), locked beside it: an account's own
+# setting is read before this one, and comes back untouched once both files are gone
+[org/gnome/system/location]
+enabled=false

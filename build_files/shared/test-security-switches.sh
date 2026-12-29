@@ -308,7 +308,11 @@ grep -qxP 'NetworkManager/conf.d/30-amethystora-ip6-privacy.conf\tfile' <<<"${MA
 [[ -n "$("${HARDENING}" expected NetworkManager/conf.d/30-amethystora-ip6-privacy.conf)" ]] || fail "nothing expected for IPv6 privacy"
 grep -qx 'deny = 0' <<<"$("${HARDENING}" expected security/faillock.conf)" || fail "lockout off is deny = 0"
 grep -qx 'DefaultZone=FedoraWorkstation' <<<"$("${HARDENING}" expected firewalld/firewalld.conf)" || fail "the zone off"
+# The file follows both switches that write it (test-anti-fingerprint.sh has every pair), so it is asked for with this one off
+echo app-sandbox >>"${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
 grep -qE '^(sockets|devices)=' <<<"$("${HARDENING}" expected flatpak/overrides/global)" && fail "the sandbox off keeps a denial"
+sed -i '/^app-sandbox$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+grep -qE '^sockets=' <<<"$("${HARDENING}" expected flatpak/overrides/global)" || fail "the sandbox on denies no socket"
 "${HARDENING}" status --json | jq -e 'length >= 27 and all(.[]; (.title | length > 0) and (.text | length > 0) and
     (.state | IN("on", "off")) and (.default | IN("on", "off")))' >/dev/null || fail "the switches' status"
 # Every switch the image ships a file for has that file, and a stricter switch is off until turned on

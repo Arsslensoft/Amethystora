@@ -1175,12 +1175,28 @@ zone by default, the networks named home keeping theirs), `network-daemons`, `bl
 `block-webcam`, `block-automount` and `block-user-extensions` (locked dconf keys in `local.d`),
 `block-xwayland` (`--no-x11` in GNOME Shell's user unit, whose `ExecStart` `20-tests.sh` compares),
 `flathub-verified`, `flatpak-password`, `noexec-temp` (marked `/etc/fstab` lines), `no-coredumps`,
-`package-cooldown` (npm, pnpm and uv through `environment.d` and `profile.d`), `brew-attestations`,
+`package-cooldown` (npm, pnpm and uv through `environment.d` and `profile.d`), `anti-fingerprint` (below), `brew-attestations`,
 `boot-password` (`grub2-setpassword`, which bootupd's static `01_users.cfg` reads), `locked-poweroff`
 (`amethystora-locked-poweroff.timer`, enabled only while it is on, reads logind's `LockedHint`, which the account's own programs can clear, so it is no defence against code already running as the account: GNOME Shell's `GetActive` would be no stronger, since the account owns its session bus, and is true on a blanked unlocked screen) and, on dx,
 `vscodium-extensions` (`/etc/vscodium/policy.json`, which VSCodium reads under that name). Each says what
 it costs before it is turned on; the report's `stricter` check names the ones that are on, and the watcher
 says when one is turned off any other way. `ame security lockdown strict` is lockdown's own third level.
+
+**Anti-fingerprinting** (`ame security anti-fingerprint standard|strict`, off as shipped; manual page `anti-fingerprinting.md`) is one of those switches with a helper beside
+it. `amethystora-hardening` owns the switch, its level and its files (tools' opt-out variables, strict's locked location, and a part of
+`/etc/flatpak/overrides/global`, which `flatpak_global` composes for this switch and `app-sandbox` alike: never write that file anywhere
+else); it records the level first, since what is written follows it. `amethystora-anti-fingerprint` holds what is not a file of its own:
+the other switches it changes (`mac`, `ipv6-privacy`, `bluetooth-privacy`, `countme`, `firmware-metadata`, the browsers' level), one line a
+value in `/var/lib/amethystora/anti-fingerprint-state` before the change, so that `off` puts back exactly those and only where they still read
+what they were given; an image built with it on keeps the record in `/usr/share/amethystora/anti-fingerprint/state`. The browsers' level
+is the third part of `amethystora-browser-policy` (`12-amethystora-fingerprint.json`; Firefox's `Preferences` of the parts are put together,
+and one that two parts set fails the write). Firefox ignores a preference outside its engine's prefixes, and `EnableTrackingProtection`
+without `Value: true` turns the protection off: `94-browser-fingerprint.sh` reads them back from a running one. **Trackers** are blocked by a
+dummy link, `amethyst-af0`, that carries the blocked names as routing domains and `amethystora-dns-block` (Amethystora-Apps, `apps/dns-block`)
+as its server, which answers that they do not exist: every other name, encrypted DNS included, goes where it went, and the link goes away
+with the service however it ends, so names never wait on it. A name joins `blocklist.txt` only when its owner documents that it does nothing
+but receive, with that page above it: never a site, an API that answers, a script or a flag service. `test-anti-fingerprint.sh`,
+`test-dns-block.sh` and the VM suites `94-*` hold all of it.
 
 **What the machine sends by itself** (`plans/done/PLAN-what-leaves.md`) is said by `/usr/libexec/amethystora-sends`
 (`ame security sends`; its records are the report's `sends` group and the Security app's last card, information

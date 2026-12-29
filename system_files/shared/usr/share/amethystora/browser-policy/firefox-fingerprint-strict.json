@@ -1,0 +1,51 @@
+{
+    "amethystora": "Written by `ame security anti-fingerprint`, which rewrites it and removes it. Change the level there, not here.",
+    "policies": {
+        "EnableTrackingProtection": {
+            "Value": true,
+            "Locked": true,
+            "Cryptomining": true,
+            "Fingerprinting": true,
+            "EmailTracking": true,
+            "SuspectedFingerprinting": true
+        },
+        "Preferences": {
+            "privacy.fingerprintingProtection": {
+                "Value": true,
+                "Status": "locked"
+            },
+            "privacy.fingerprintingProtection.pbmode": {
+                "Value": true,
+                "Status": "locked"
+            },
+            "privacy.globalprivacycontrol.enabled": {
+                "Value": true,
+                "Status": "locked"
+            },
+            "dom.battery.enabled": {
+                "Value": false,
+                "Status": "locked"
+            },
+            "privacy.fingerprintingProtection.overrides": {
+                "Value": "+AllTargets,-CSSPrefersColorScheme",
+                "Status": "locked"
+            },
+            "geo.enabled": {
+                "Value": false,
+                "Status": "locked"
+            },
+            "dom.gamepad.enabled": {
+                "Value": false,
+                "Status": "locked"
+            },
+            "media.peerconnection.ice.default_address_only": {
+                "Value": true,
+                "Status": "locked"
+            },
+            "media.peerconnection.ice.no_host": {
+                "Value": true,
+                "Status": "locked"
+            }
+        }
+    }
+}

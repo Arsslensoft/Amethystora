@@ -230,9 +230,17 @@ same "off, Super+Alt and the wheel do nothing to the window" "$(level)" 100
 ame_ desktop windows see-through on >/dev/null
 sleep 1
 ev "Main.activateWindow(${P}); 'a'" >/dev/null
-wheel ${centre/,/ } DOWN 4
-wait_for 15 level_is 80
-same "on, four steps down make it 80 %" "$(level)" 80
+# The scroll above was GNOME's own and went to the next workspace: the slide back to the window's has to be over first
+wait_for 15 is_true "!Main.wm._workspaceAnimation._switchData"
+# One at a time, each once the one before it is drawn: four at once were counted as one or two in the lab, and never on a computer
+# with its processor held back. The twenty and the thirty below come at once
+levels=""
+for want in 95 90 85 80; do
+    wheel ${centre/,/ } DOWN 1
+    wait_for 15 level_is "${want}"
+    levels+="$(level) "
+done
+same "on, each of four steps down takes 5 %, to 80 %" "${levels% }" "95 90 85 80"
 same "the window's surfaces are drawn at 80 %" "$(surface)" 204
 same "the window actor's own opacity is left alone" "$(ev "${P}.get_compositor_private().opacity")" 255
 same "the workspace did not change" "$(ev "global.workspace_manager.get_active_workspace_index()")" "${ws}"

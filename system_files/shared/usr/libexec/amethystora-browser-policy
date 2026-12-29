@@ -5,8 +5,10 @@
 # machine whose owner asked for it, where each browser reads its administrator's policy.
 #
 #   amethystora-browser-policy status [privacy]   on or off: protection, or data collection off
+#   amethystora-browser-policy status fingerprint   off, standard or strict
 #   amethystora-browser-policy show PART     the policy as it would be written: chromium, firefox,
-#                                            chromium-privacy or firefox-privacy
+#                                            chromium-privacy, firefox-privacy or
+#                                            {chromium,firefox}-fingerprint-{standard,strict}
 #   amethystora-browser-policy allowed       the extensions this machine added to the list
 #   amethystora-browser-policy on            write the policy for every browser below (root)
 #   amethystora-browser-policy off           remove it (root)
@@ -14,10 +16,13 @@
 #   amethystora-browser-policy disallow ID   take one off it again (root)
 #   amethystora-browser-policy refresh       write the policies again while it is on (root)
 #   amethystora-browser-policy privacy on|off   turn off what browsers send to their makers, or let them (root)
+#   amethystora-browser-policy fingerprint off|standard|strict   what sites can tell one computer from another by
+#                                            (root; `ame security anti-fingerprint` sets it)
 #
 # Site checking (OSPREY=on in /etc/amethystora/security.conf, `ame security browser osprey`) adds Osprey's
 # extension to the list: it is only ever allowed, never installed, and the browser's own store installs it.
 # Data collection off is a part of its own: it never touches the extension list and the list never touches it.
+# So is fingerprinting, the third part, which has two levels.
 
 set -euo pipefail
 
@@ -28,6 +33,9 @@ ROOT="${AMETHYSTORA_BROWSER_ROOT:-}"
 SHARE="${AMETHYSTORA_BROWSER_SHARE:-/usr/share/amethystora/browser-policy}"
 # Data collection off is on while this file is there (AMETHYSTORA_BROWSER_PRIVACY is for the tests)
 PRIVACY="${AMETHYSTORA_BROWSER_PRIVACY:-${ROOT}/etc/amethystora/browser-privacy}"
+# The level of the fingerprinting part, standard or strict, in one line; off is no file (AMETHYSTORA_BROWSER_FINGERPRINT is for
+# the tests)
+FINGERPRINT="${AMETHYSTORA_BROWSER_FINGERPRINT:-${ROOT}/etc/amethystora/browser-fingerprint}"
 # This machine's additions, one extension ID a line
 ALLOWED="${ROOT}/etc/amethystora/browser-extensions"
 # Chromium's IDs are 32 letters from a to p. Firefox's are a GUID in braces or look like an address
@@ -37,6 +45,7 @@ FIREFOX_ID='^(\{[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}|[A-Za-z0-9.
 NAME=10-amethystora.json
 # Chromium's engines read every .json in the directory and merge them, so data collection off has a file of its own
 PRIVACY_NAME=11-amethystora-privacy.json
+FINGERPRINT_NAME=12-amethystora-fingerprint.json
 EXTENSIONS="${ROOT}/var/lib/flatpak/extension"
 ARCH="$(uname -m)"
 
@@ -102,6 +111,16 @@ privacy_on() {
     [[ -e "${PRIVACY}" ]]
 }
 
+# The level of the fingerprinting part. What is not one of its words counts as off, and is never put into a file's name
+fingerprint_level() {
+    local level=""
+    [[ ! -f "${FINGERPRINT}" ]] || read -r level <"${FINGERPRINT}" || true
+    case "${level}" in
+        standard | strict) echo "${level}" ;;
+        *) echo off ;;
+    esac
+}
+
 # Osprey: Browser Protection (Osprey Project LLC, GPL-3.0), as the stores name it: Chrome's, which Chromium and
 # Brave install from too, Edge's and Firefox's
 OSPREY_IDS=(jmnpibhfpmpfjhhkmpadlbgjnbhpjgnd nopglhplnghfhpniofkcopmhbjdonlgn osprey@foulest.net)
@@ -114,18 +133,24 @@ allowed_ids() {
 }
 
 # The Firefox policy of the parts that are on, the shipped files merged under one "policies" with the
-# extensions this machine allowed added to protection's. The parts share no key; if they ever do, this fails
+# extensions this machine allowed added to protection's: ENGINE PROTECTION PRIVACY FINGERPRINT. The parts share no
+# key but Preferences, whose entries are put together; if they ever share another, or one preference, this fails
 # rather than let one take the other's
 firefox_policy() {
-    local engine="$1" protection="$2" privacy="$3"
+    local engine="$1" protection="$2" privacy="$3" fingerprint="$4"
     local -a ids files=()
     [[ "${protection}" == true ]] && files+=("${SHARE}/firefox.json")
     [[ "${privacy}" == true ]] && files+=("${SHARE}/firefox-privacy.json")
+    [[ "${fingerprint}" != off ]] && files+=("${SHARE}/firefox-fingerprint-${fingerprint}.json")
     mapfile -t ids < <(allowed_ids | grep -E "${FIREFOX_ID}" | sort -u || true)
     jq -s --arg engine "${engine}" --argjson protection "${protection}" '
-        ([.[].policies | keys[]] | group_by(.) | map(select(length > 1))) as $shared
-        | if ($shared | length) > 0 then error("both parts set " + $shared[0][0]) else . end
+        def twice: group_by(.) | map(select(length > 1) | .[0]);
+        (([.[].policies | keys[] | select(. != "Preferences")] | twice)
+            + ([.[].policies.Preferences // {} | keys[]] | twice)) as $shared
+        | if ($shared | length) > 0 then error("two parts set " + $shared[0]) else . end
+        | (map(.policies.Preferences // {}) | add) as $preferences
         | {amethystora: .[0].amethystora, policies: (map(.policies) | add)}
+        | if ($preferences | length) > 0 then .policies.Preferences = $preferences else . end
         | if $protection then
               .policies.ExtensionSettings +=
                   ($ARGS.positional | map({(.): {installation_mode: "allowed"}}) | add // {})
@@ -143,9 +168,11 @@ policy() {
             jq '.ExtensionInstallAllowlist += $ARGS.positional' "${SHARE}/chromium.json" --args "${ids[@]}"
             ;;
         chromium-privacy) jq . "${SHARE}/chromium-privacy.json" ;;
-        firefox | firefox-flatpak) firefox_policy "$1" true "$(privacy_on && echo true || echo false)" ;;
-        firefox-privacy) firefox_policy firefox false true ;;
-        *) die "show chromium, firefox, chromium-privacy or firefox-privacy" ;;
+        chromium-fingerprint-standard | chromium-fingerprint-strict) jq . "${SHARE}/$1.json" ;;
+        firefox | firefox-flatpak) firefox_policy "$1" true "$(privacy_on && echo true || echo false)" "$(fingerprint_level)" ;;
+        firefox-privacy) firefox_policy firefox false true off ;;
+        firefox-fingerprint-standard | firefox-fingerprint-strict) firefox_policy firefox false false "${1##*-}" ;;
+        *) die "show chromium, firefox, chromium-privacy, firefox-privacy, or chromium- or firefox-fingerprint-standard or -strict" ;;
     esac
 }
 
@@ -160,6 +187,7 @@ place() {
             return 0
         fi
         content="$("$@")"
+        if [[ -f "${file}" ]] && cmp -s "${file}" - <<<"${content}"; then echo "  ${file}"; return 0; fi
         install -D -m 0644 /dev/stdin "${file}" <<<"${content}"
         echo "  ${file}"
     elif ours "${engine}" "${file}"; then
@@ -169,17 +197,19 @@ place() {
     fi
 }
 
-# Rewrites every browser's policy from the whole state, PROTECTION and PRIVACY each true or false, so that
-# no command drops the other part. Chromium-form files are one for each part, Firefox's is the two merged
+# Rewrites every browser's policy from the whole state, PROTECTION and PRIVACY each true or false and FINGERPRINT its
+# level, so that no command drops another part. Chromium-form files are one for each part, Firefox's is all of them merged
 write_all() {
-    local protection="$1" privacy="$2" target engine base rel
+    local protection="$1" privacy="$2" fingerprint="$3" target engine base rel
     for target in "${TARGETS[@]}"; do
         IFS='|' read -r engine base rel <<<"${target}"
         if [[ "${engine}" == chromium ]]; then
             place "${engine}" "${base}" "${rel}" "${protection}" policy chromium
             place "${engine}" "${base}" "${rel/%${NAME}/${PRIVACY_NAME}}" "${privacy}" policy chromium-privacy
-        elif [[ "${protection}" == true || "${privacy}" == true ]]; then
-            place "${engine}" "${base}" "${rel}" true firefox_policy "${engine}" "${protection}" "${privacy}"
+            place "${engine}" "${base}" "${rel/%${NAME}/${FINGERPRINT_NAME}}" "$([[ "${fingerprint}" == off ]] && echo false || echo true)" \
+                policy "chromium-fingerprint-${fingerprint}"
+        elif [[ "${protection}" == true || "${privacy}" == true || "${fingerprint}" != off ]]; then
+            place "${engine}" "${base}" "${rel}" true firefox_policy "${engine}" "${protection}" "${privacy}" "${fingerprint}"
         else
             place "${engine}" "${base}" "${rel}" false
         fi
@@ -190,7 +220,7 @@ write_all() {
 rewrite() {
     local protection="${1:-}"
     [[ -n "${protection}" ]] || { is_on && protection=true || protection=false; }
-    write_all "${protection}" "$(privacy_on && echo true || echo false)"
+    write_all "${protection}" "$(privacy_on && echo true || echo false)" "$(fingerprint_level)"
 }
 
 case "${1:-}" in
@@ -198,7 +228,8 @@ case "${1:-}" in
         case "${2:-}" in
             "") if is_on; then echo on; else echo off; fi ;;
             privacy) if privacy_on; then echo on; else echo off; fi ;;
-            *) die "status or status privacy" ;;
+            fingerprint) fingerprint_level ;;
+            *) die "status, status privacy or status fingerprint" ;;
         esac
         ;;
     show)
@@ -239,7 +270,7 @@ case "${1:-}" in
     # Rewrites the policies after site checking was turned on or off, while protection is on
     refresh)
         need_root "$@"
-        if is_on; then rewrite true >/dev/null; fi
+        if is_on || privacy_on || [[ "$(fingerprint_level)" != off ]]; then rewrite >/dev/null; fi
         ;;
     privacy)
         need_root "$@"
@@ -250,8 +281,17 @@ case "${1:-}" in
         esac
         rewrite
         ;;
+    fingerprint)
+        need_root "$@"
+        case "${2:-}" in
+            standard | strict) install -D -m 0644 /dev/stdin "${FINGERPRINT}" <<<"$2" ;;
+            off) rm -f "${FINGERPRINT}" ;;
+            *) die "fingerprint off, fingerprint standard or fingerprint strict" ;;
+        esac
+        rewrite
+        ;;
     *)
-        sed -n '2,19p' "$0" | sed 's/^# \?//' >&2
+        sed -n '2,21p' "$0" | sed 's/^# \?//' >&2
         exit 64
         ;;
 esac
