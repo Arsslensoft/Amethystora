@@ -6095,6 +6095,10 @@ done
 # the build does not (clean-stage.sh empties /var): there while they run, gone again after
 mkdir -m 1777 /var/tmp
 bash /ctx/build_files/shared/test-security-switches.sh
+bash /ctx/build_files/shared/test-anti-fingerprint.sh
+bash /ctx/build_files/shared/test-dns-block.sh
+# The responder is in the image whenever the apps layer that image-versions.yml pins has its source
+[[ ! -d /ctx/apps/dns-block ]] || test -x /usr/libexec/amethystora-dns-block
 bash /ctx/build_files/shared/test-locked-poweroff.sh
 # Its checks are the report's: the watcher runs the report rather than keeping checks of its own
 grep -q "/usr/libexec/amethystora-security-status --json" /usr/libexec/amethystora-security-watch

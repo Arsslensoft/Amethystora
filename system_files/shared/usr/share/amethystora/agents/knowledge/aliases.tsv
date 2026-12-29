@@ -207,3 +207,7 @@ secret for the agent	agent sandbox secret vault variable
 agent memory	agent sandbox memory shared isolated profile
 limit the agent	agent sandbox limit memory cpus
 block home network	agent sandbox network internet
+fingerprinting	anti-fingerprint browser privacy tracker
+tracking	anti-fingerprint tracker telemetry privacy
+trackers	anti-fingerprint tracker privacy
+telemetry	anti-fingerprint tracker privacy sends

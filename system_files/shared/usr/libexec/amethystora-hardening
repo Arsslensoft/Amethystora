@@ -10,8 +10,9 @@
 #   amethystora-hardening status [--json]         every switch, on or off, with what it does
 #   amethystora-hardening is-on NAME [ARGUMENT]   exit 0 when it is on (ExecCondition=); kernel strict and
 #                                                 package-cooldown strict ask for that level
-#   amethystora-hardening set NAME on|off [ARG]   turn it on or off (root); kernel and package-cooldown also
-#                                                 take strict, kernel-args takes the argument (all of the
+#   amethystora-hardening set NAME on|off [ARG]   turn it on or off (root); a switch with levels (kernel,
+#                                                 package-cooldown, anti-fingerprint) also takes its own words
+#                                                 for them, kernel-args the argument (all of the
 #                                                 image's without one), firewall-away the home connections
 #   amethystora-hardening ask NAME [ARG] [on|off] say what it does, ask, and set it with sudo: the
 #                                                 `ame security NAME` recipes
@@ -33,8 +34,10 @@
 
 set -uo pipefail
 
-# AMETHYSTORA_HARDENING_ROOT is for the tests in build_files/shared, which read a stand-in /etc
+# AMETHYSTORA_HARDENING_ROOT is for the tests in build_files/shared, which read and write a stand-in /etc: `set` then asks nothing
+# of the running system
 ROOT="${AMETHYSTORA_HARDENING_ROOT:-}"
+ETC="${ROOT}/etc"
 OFF="${ROOT}/etc/amethystora/hardening-off"
 ON="${ROOT}/etc/amethystora/hardening-on"
 HOME_NETWORKS="${ROOT}/etc/amethystora/firewall-home"
@@ -55,7 +58,7 @@ declare -A SENDS=([countme]="Fedora" [connectivity-check]="Fedora" [firmware-met
 STRICTER=(time firewall-away network-daemons block-bluetooth block-webcam block-automount block-user-extensions
     block-xwayland flathub-verified flatpak-password noexec-temp no-coredumps package-cooldown brew-attestations
     boot-password locked-poweroff audit-locked vscodium-extensions guest-login remote-screen backup-store short-names
-    pin-router vpn-routes tunnel lookalike)
+    pin-router vpn-routes tunnel lookalike anti-fingerprint)
 # ...of which some loosen rather than tighten: a login that needs no password, for a visitor (amethystora-guest;
 # plans/ui-ideas/spec-later.md, R6-36), and a port opened in the home zone for another computer to see or extend this screen
 # (R7-26, R7-50) or to back up to this one (R7-35), or name lookups that any device on the network may answer
@@ -71,9 +74,9 @@ declare -A GROUP=([kernel]=system [blocked-modules]=system [firewire]=devices [k
     [brew-attestations]=apps [boot-password]=system [locked-poweroff]=logins [audit-locked]=audit
     [vscodium-extensions]=apps [guest-login]=logins [remote-screen]=network [backup-store]=network
     [plugin-approval]=apps [short-names]=network [network-time]=network [known-hosts]=network [adapter-hold]=devices
-    [pin-router]=network [vpn-routes]=network [tunnel]=network [lookalike]=network)
-# The switches with a level above on, and their levels
-declare -A LEVELS=([kernel]="off standard strict" [package-cooldown]="off on strict")
+    [pin-router]=network [vpn-routes]=network [tunnel]=network [lookalike]=network [anti-fingerprint]=system)
+# The switches with a level above on, and their levels, from off to the strictest. The one between is the switch on
+declare -A LEVELS=([kernel]="off standard strict" [package-cooldown]="off on strict" [anti-fingerprint]="off standard strict")
 # Kernel arguments a switch adds one by one, off until turned on, each with what it puts on the command line
 declare -A EXTRA_ARGS=(
     [init_on_free=1]="init_on_free=1"
@@ -124,6 +127,12 @@ COOLDOWN_PROFILE=profile.d/amethystora-cooldown.sh
 BREW_ENV=environment.d/60-amethystora-brew-attestations.conf
 BREW_PROFILE=profile.d/amethystora-brew-attestations.sh
 VSCODIUM=vscodium/policy.json
+TRACKING_ENV=environment.d/95-amethystora-anti-fingerprint.conf
+TRACKING_PROFILE=profile.d/95-amethystora-anti-fingerprint.sh
+LOCATION=dconf/db/local.d/50-amethystora-anti-fingerprint
+LOCATION_LOCK=dconf/db/local.d/locks/50-amethystora-anti-fingerprint
+# Where anti-fingerprint's part of the Flatpak override begins, which goes on to the end of the file
+SANDBOX_MARK="# Anti-fingerprinting (ame security anti-fingerprint), from here to the end"
 VSCODIUM_ALLOWED="${ROOT}/etc/amethystora/vscodium-extensions"
 # Fedora's count of its machines (rpm-ostree's, weekly) and the fetch of the firmware catalogue (fwupd's, hourly timer)
 COUNTME_UNITS=(rpm-ostree-countme.timer rpm-ostree-countme.service)
@@ -203,13 +212,11 @@ is_on() {
     fi
 }
 
-# The level of a switch that has levels: kernel off|standard|strict, package-cooldown off|on|strict
-level() {
-    case "$1" in
-        kernel) if is_off kernel; then echo off; elif is_on kernel strict; then echo strict; else echo standard; fi ;;
-        *) if is_on "$1" strict; then echo strict; elif is_on "$1"; then echo on; else echo off; fi ;;
-    esac
-}
+# The word a switch with levels has for on: standard or on
+usual() { [[ " ${LEVELS[$1]} " == *" standard "* ]] && echo standard || echo on; }
+
+# The level of a switch that has levels, in its own words
+level() { if ! is_on "$1"; then echo off; elif is_on "$1" strict; then echo strict; else usual "$1"; fi; }
 
 # Writes the line into, or takes it out of, a state file, and has the watcher record the change rather
 # than announce it: the person at the machine made it
@@ -261,7 +268,11 @@ expected() {
                 "${IMAGE_ETC}/${FIREWALLD}" ;;
         "${JAIL}") cat "${SHARE}/${JAIL##*/}" ;;
         "${FAILLOCK}") sed -E 's/^deny[[:space:]]*=.*/deny = 0/' "${IMAGE_ETC}/${FAILLOCK}" ;;
-        "${SANDBOX}") cat "${SHARE}/flatpak-global-off" ;;
+        "${SANDBOX}") flatpak_global ;;
+        "${TRACKING_ENV}") tracking_env ;;
+        "${TRACKING_PROFILE}") tracking_env | sed 's/^/export /' ;;
+        "${LOCATION}") cat "${SHARE}/dconf-anti-fingerprint" ;;
+        "${LOCATION_LOCK}") cat "${SHARE}/dconf-anti-fingerprint-locks" ;;
         "${SSHD}") cat "${SHARE}/${SSHD##*/}" ;;
         "${UINPUT}") cat "${SHARE}/${UINPUT##*/}" ;;
         "${IP6_PRIVACY}") echo "# Written by ame security ipv6-privacy off, in place of the image's file of this name" ;;
@@ -300,6 +311,39 @@ expected() {
                 '{ExtensionsAutoUpdate: false} + (if $allowed == "" then {} else {AllowedExtensions: $allowed} end)' ;;
         *) return 1 ;;
     esac
+}
+
+# The permissions taken away from every Flatpak, one file for two switches: app-sandbox, off, puts the image's away, and
+# anti-fingerprint adds two groups of its own at the end, which neither base file has (test-anti-fingerprint.sh). An image built with
+# it on (amethystora-image-policy) has them in its own copy, which is left out of the base here
+flatpak_global() {
+    if is_off app-sandbox; then
+        cat "${SHARE}/flatpak-global-off"
+    else
+        # Without the blank line before the mark either: what is written and what the watcher compares are the same
+        printf '%s\n' "$(sed "/^${SANDBOX_MARK}\$/,\$d" "${IMAGE_ETC}/${SANDBOX}")"
+    fi
+    is_on anti-fingerprint || return 0
+    printf '\n%s\n[Environment]\n' "${SANDBOX_MARK}"
+    tracking_env
+    printf '\n[System Bus Policy]\n'
+    cat "${SHARE}/flatpak-anti-fingerprint"
+    is_on anti-fingerprint strict && cat "${SHARE}/flatpak-anti-fingerprint-strict"
+    return 0
+}
+
+# Whether that file is a switch's rather than the image's own copy
+flatpak_switched() {
+    is_off app-sandbox || is_on anti-fingerprint || grep -qxF -- "${SANDBOX_MARK}" "${IMAGE_ETC}/${SANDBOX}" 2>/dev/null
+}
+
+place_flatpak_global() { if flatpak_switched; then place "${SANDBOX}"; else place "${SANDBOX}" image; fi; }
+
+# What tools are asked with to send nothing about how they are used, each by the variable its own maker reads
+tracking_env() {
+    cat "${SHARE}/anti-fingerprint-env"
+    is_on anti-fingerprint strict && cat "${SHARE}/anti-fingerprint-env-strict"
+    return 0
 }
 
 # Package managers' own cooldowns, as environment variables, which reach every shell, editor and container
@@ -352,7 +396,9 @@ managed() {
     is_off firewall && printf '%s\tfile\n%s\tfile\n' "${FIREWALLD}" "${JAIL}"
     is_on firewall-away && printf '%s\tfile\n' "${FIREWALLD}"
     is_off lockout && printf '%s\tfile\n' "${FAILLOCK}"
-    is_off app-sandbox && printf '%s\tfile\n' "${SANDBOX}"
+    flatpak_switched && printf '%s\tfile\n' "${SANDBOX}"
+    is_on anti-fingerprint && printf '%s\tfile\n%s\tfile\n' "${TRACKING_ENV}" "${TRACKING_PROFILE}"
+    is_on anti-fingerprint strict && printf '%s\tfile\n%s\tfile\n' "${LOCATION}" "${LOCATION_LOCK}"
     is_off ssh-settings && printf '%s\tfile\n' "${SSHD}"
     is_off virtual-input && printf '%s\tfile\n' "${UINPUT}"
     is_off ipv6-privacy && printf '%s\tfile\n' "${IP6_PRIVACY}"
@@ -389,7 +435,7 @@ managed() {
 # Sets /etc/sysconfig/network's PEERNTP to VALUE, or takes the line out with an empty one, and leaves every other
 # line as it is; a machine without the file gets the image's
 set_peerntp() {
-    local value="$1" file="/etc/${SYSCONFIG_NETWORK}" kept
+    local value="$1" file="${ETC}/${SYSCONFIG_NETWORK}" kept
     mkdir -p "${file%/*}"
     if [[ -f "${file}" ]]; then
         kept="$(grep -v '^PEERNTP=' "${file}")"
@@ -405,36 +451,38 @@ set_peerntp() {
 # Puts the content expected() gives at /etc/PATH, or the image's own copy back with "image", or takes it
 # away with "remove"
 place() {
-    local rel="$1" content
+    local rel="$1" content shipped="/usr/etc/$1"
+    # A stand-in /etc has no copy of its own: the image's is this one's
+    [[ -z "${ROOT}" ]] || shipped="${IMAGE_ETC}/${rel}"
     case "${2:-}" in
         image)
-            if [[ -e "/usr/etc/${rel}" ]]; then
-                cp -a "/usr/etc/${rel}" "/etc/${rel}"
+            if [[ -e "${shipped}" ]]; then
+                mkdir -p "$(dirname "${ETC}/${rel}")"
+                cp -a "${shipped}" "${ETC}/${rel}"
             else
-                rm -f "/etc/${rel}"
+                rm -f "${ETC}/${rel}"
             fi
             ;;
         remove)
-            rm -f "/etc/${rel}"
+            rm -f "${ETC}/${rel}"
             return 0
             ;;
         *)
             content="$(expected "${rel}")" || return 1
-            mkdir -p "$(dirname "/etc/${rel}")"
-            printf '%s\n' "${content}" >"/etc/${rel}.new"
-            chmod 0644 "/etc/${rel}.new"
-            mv "/etc/${rel}.new" "/etc/${rel}"
+            # A file that could not be written is said, so that no switch is on without what it writes
+            mkdir -p "$(dirname "${ETC}/${rel}")" && printf '%s\n' "${content}" >"${ETC}/${rel}.new" &&
+                chmod 0644 "${ETC}/${rel}.new" && mv "${ETC}/${rel}.new" "${ETC}/${rel}" || return 1
             ;;
     esac
-    restorecon "/etc/${rel}" 2>/dev/null || true
+    restorecon "${ETC}/${rel}" 2>/dev/null || true
 }
 
 mask() {
     if [[ "$2" == off ]]; then
-        mkdir -p "$(dirname "/etc/$1")"
-        ln -sfn /dev/null "/etc/$1"
-    elif [[ "$(readlink "/etc/$1" 2>/dev/null)" == /dev/null ]]; then
-        rm -f "/etc/$1"
+        mkdir -p "$(dirname "${ETC}/$1")"
+        ln -sfn /dev/null "${ETC}/$1"
+    elif [[ "$(readlink "${ETC}/$1" 2>/dev/null)" == /dev/null ]]; then
+        rm -f "${ETC}/$1"
     fi
 }
 
@@ -538,7 +586,7 @@ set_away() {
 
 # The scratch folders, mounted noexec from the next start, and at once where they can be remounted
 set_noexec() {
-    local switched="$1" fstab=/etc/fstab
+    local switched="$1" fstab="${ETC}/fstab"
     grep -v "${NOEXEC_MARK}" "${fstab}" >"${fstab}.new"
     if [[ "${switched}" == on ]]; then
         cat >>"${fstab}.new" <<EOF
@@ -561,6 +609,27 @@ EOF
         findmnt /var/tmp >/dev/null && umount -l /var/tmp 2>/dev/null
     fi
     return 0
+}
+
+# The files of anti-fingerprint's level, as it is recorded now
+place_anti_fingerprint() {
+    local had_location=no
+    [[ -e "${ETC}/${LOCATION}" ]] && had_location=yes
+    if is_on anti-fingerprint; then
+        place "${TRACKING_ENV}" && place "${TRACKING_PROFILE}" || return 1
+    else
+        place "${TRACKING_ENV}" remove
+        place "${TRACKING_PROFILE}" remove
+    fi
+    place_flatpak_global || return 1
+    if is_on anti-fingerprint strict; then
+        place "${LOCATION}" && place "${LOCATION_LOCK}" || return 1
+    else
+        place "${LOCATION}" remove
+        place "${LOCATION_LOCK}" remove
+        [[ "${had_location}" == yes ]] || return 0
+    fi
+    dconf update
 }
 
 set_switch() {
@@ -649,11 +718,10 @@ set_switch() {
             fi
             ;;
         app-sandbox)
-            if [[ "${switched}" == off ]]; then
-                place "${SANDBOX}" || return 1
-            else
-                place "${SANDBOX}" image
-            fi
+            # Recorded first, since what is written follows both of the switches that write the file
+            record "${name}" "${switched}"
+            place_flatpak_global || { record "${name}" "$([[ "${switched}" == off ]] && echo on || echo off)"; return 1; }
+            return 0
             ;;
         virtual-input)
             # Given at once to the module already loaded, through a change event; taken back from the next
@@ -664,7 +732,7 @@ set_switch() {
                 modprobe uinput 2>/dev/null
                 udevadm trigger --action=change --subsystem-match=misc --sysname-match=uinput 2>/dev/null
             else
-                rm -f "/etc/${UINPUT}"
+                rm -f "${ETC}/${UINPUT}"
                 udevadm control --reload-rules 2>/dev/null
             fi
             ;;
@@ -672,9 +740,9 @@ set_switch() {
             # With them, systemd's generator does not offer SSH over vsock to the host of a VM either
             if [[ "${switched}" == off ]]; then
                 place "${SSHD}" || return 1
-                rm -f "/etc/${SSH_GENERATOR}"
+                rm -f "${ETC}/${SSH_GENERATOR}"
             else
-                rm -f "/etc/${SSHD}"
+                rm -f "${ETC}/${SSHD}"
                 mask "${SSH_GENERATOR}" off
             fi
             systemctl daemon-reload
@@ -904,6 +972,20 @@ set_switch() {
                 place "${BREW_PROFILE}" remove
             fi
             ;;
+        anti-fingerprint)
+            # Its level decides what is written, so it is recorded first. What is not a file of its own is another helper's, which
+            # keeps what each setting was; a level that could not be reached whole leaves the one there was
+            local before
+            before="$(level "${name}")"
+            record "${name}" "${switched}"
+            if place_anti_fingerprint && /usr/libexec/amethystora-anti-fingerprint apply "$(level "${name}")"; then return 0; fi
+            if [[ "${switched}" != off ]]; then
+                record "${name}" "${before/standard/on}"
+                place_anti_fingerprint
+                echo "Anti-fingerprinting stays as it was: ${before}." >&2
+            fi
+            return 1
+            ;;
         locked-poweroff)
             # The timer runs only while this is on, so that off runs nothing at all
             if [[ "${switched}" == on ]]; then
@@ -1004,6 +1086,7 @@ words() {
         [vpn-routes]="$(gettext "VPN routes first")"
         [tunnel]="$(gettext "Tunnel away from home")"
         [lookalike]="$(gettext "Hold lookalike sites")"
+        [anti-fingerprint]="$(gettext "Anti-fingerprinting")"
     )
     declare -gA TEXT=(
         [kernel]="$(gettext "Hides kernel addresses and messages, keeps programs from reading each other's memory, and turns off unprivileged BPF. Off, gdb -p, strace -p, perf and dmesg work without sudo, from the next restart. Strict also turns off io_uring, lets only root attach a debugger, randomises more of each program's memory layout and blocks IPsec; QEMU, Samba and some Node programs lose io_uring, gdb -p and strace -p need sudo, sanitizers stop working and libreswan and strongSwan cannot connect.")"
@@ -1052,6 +1135,7 @@ words() {
         [vpn-routes]="$(gettext "A VPN's routes are looked up before the routes a network hands out, so that a network cannot send traffic meant for the VPN past it. While such a VPN is up, the local network and login pages are not reachable.")"
         [tunnel]="$(gettext "On every network you have not named home, everything leaves through your WireGuard connection or Tailscale exit node, or not at all, from the moment the computer starts. When the tunnel needs a name to come up (its server written as a name, or Tailscale), name lookups leave until it is up. Login pages get ten minutes of their own when you ask, without a password. A program that runs as root and writes raw network frames is not held.")"
         [lookalike]="$(gettext "A lookup of a name that looks the same as a site you have a login for in the Vault is refused before anything is sent, until you allow that name. A web page can see the refusal, and so learn of the login. Nothing is held while more than one person is logged in. Off, such a lookup is only said, when the network guard's lookalike detector is on.")"
+        [anti-fingerprint]="$(gettext "Fewer things tell this computer apart from others. Each network sees an address of its own, browsers keep fonts, screens and sensors from sites, developer tools are asked to send no usage data, Flatpak apps cannot ask for the computer's name or place, and the names of known trackers do not resolve. Strict costs more: Firefox tells sites the time is UTC, location and casting from a browser stop, calls in Chromium browsers can be worse, Flatpak apps cannot list disks or networks, and Fedora's count and the fetch of the firmware catalogue stop. An account you sign in to still knows you, and sites still see your address and the brand of your graphics card.")"
     )
     # When the change takes effect: turning one off of what the image enforces, or turning a stricter one on
     declare -gA WHEN=(
@@ -1101,6 +1185,7 @@ words() {
         [vpn-routes]="$(gettext "At once: a VPN that is up reconnects.")"
         [tunnel]="$(gettext "At once.")"
         [lookalike]="$(gettext "At once.")"
+        [anti-fingerprint]="$(gettext "Trackers at once, each network from the next time it connects, browsers and apps from their next start, and developer tools from the next login.")"
     )
 }
 
@@ -1156,6 +1241,10 @@ ask() {
         fold -s -w 96 <<<"${TEXT[${name}]}"
         exec /usr/libexec/amethystora-net-hold ask "${name}" "${2:-}"
     fi
+    # What is asked of anti-fingerprint beside its level: the names it blocks, a pause, and what is on
+    if [[ "${name}" == anti-fingerprint && "${2:-}" =~ ^(status|allow|block|reset|list|pause|resume)$ ]]; then
+        exec /usr/libexec/amethystora-anti-fingerprint "${@:2}"
+    fi
     if [[ "${name}" == kernel-args ]]; then
         argument="${2:-}"
         action="${3:-}"
@@ -1199,7 +1288,7 @@ ask() {
     if [[ -z "${action}" ]]; then
         header="${TITLE[${name}]}${argument:+: ${argument}}"
         case "${name}" in
-            kernel) action="$(gum choose --header "${header}" Standard Strict "Turn off" Cancel)" ;;
+            kernel | anti-fingerprint) action="$(gum choose --header "${header}" Standard Strict "Turn off" Cancel)" ;;
             package-cooldown) action="$(gum choose --header "${header}" "Turn on" Strict "Turn off" Cancel)" ;;
             firewall-away) action="$(gum choose --header "${header}" "Turn on" "Choose home networks" "Turn off" Cancel)" ;;
             *) action="$(gum choose --header "${header}" "Turn on" "Turn off" Cancel)" ;;
@@ -1210,8 +1299,8 @@ ask() {
             [[ -n "${LEVELS[${name}]+set}" ]] || exit 64
             echo
             gum confirm "Make ${TITLE[${name}]} strict?" || exit 0
-            sudo /usr/libexec/amethystora-hardening set "${name}" strict
-            echo "Strict. ame security ${name} $([[ "${name}" == kernel ]] && echo standard || echo on) puts the usual level back."
+            sudo /usr/libexec/amethystora-hardening set "${name}" strict || exit 1
+            echo "Strict. ame security ${name} $(usual "${name}") puts the usual level back."
             ;;
         "Turn off" | off)
             echo
@@ -1409,11 +1498,15 @@ case "${1:-}" in
         case "$3" in
             on | off) ;;
             strict) [[ -n "${LEVELS[$2]+set}" ]] || usage ;;
-            standard) [[ "$2" == kernel ]] || usage ;;
+            standard) [[ " ${LEVELS[$2]:-} " == *" standard "* ]] || usage ;;
             *) usage ;;
         esac
         [[ $# -le 3 || "$2" == kernel-args || "$2" == firewall-away || "$2" =~ ^(pin-router|vpn-routes|tunnel)$ ]] || usage
         need_root
+        if [[ -n "${ROOT}" ]]; then
+            systemctl() { :; }; nmcli() { :; }; dconf() { :; }; sysctl() { :; }; modprobe() { :; }; udevadm() { :; }
+            busctl() { :; }; rfkill() { :; }; firewall-cmd() { :; }; rpm-ostree() { :; }; mount() { :; }; umount() { :; }
+        fi
         name="$2" switched="$3"
         [[ "${switched}" == standard ]] && switched=on
         shift 3

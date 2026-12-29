@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # /usr/libexec/amethystora-browser-policy (or the copy named first) against a stand-in root, for 20-tests.sh:
-# browser protection and data collection off, each on and off in either order, never dropping the other's
-# policy, never touching a Firefox file that is not ours, and writing nothing a browser would take as an
+# browser protection, data collection off and the two levels of fingerprinting, each on and off in either order, never dropping
+# another's policy, never touching a Firefox file that is not ours, and writing nothing a browser would take as an
 # extension to install or a page to open. It needs root, as the helper does. The shipped policies are read
 # from the folder named second.
 
@@ -149,5 +149,132 @@ jq '.policies.ExtensionSettings = {}' "${SHARE}/firefox-privacy.json" >"${BAD}/f
 if AMETHYSTORA_BROWSER_SHARE="${BAD}" AMETHYSTORA_BROWSER_PRIVACY=/dev/null "${POLICY}" show firefox >/dev/null 2>&1; then
     fail "the merge went on with a key both parts set"
 fi
+
+# --- Fingerprinting, the third part ----------------------------------------------------------------------------------------
+
+STANDARD='["DefaultIdleDetectionSetting","DefaultLocalFontsSetting","DefaultSensorsSetting","DefaultWindowManagementSetting"]'
+STRICT='["DefaultGeolocationSetting","DefaultIdleDetectionSetting","DefaultLocalFontsSetting","DefaultSensorsSetting","DefaultWindowManagementSetting","EnableMediaRouter","WebRtcIPHandling"]'
+level() {
+    local got
+    got="$("${POLICY}" status fingerprint)"
+    [[ "${got}" == "$1" ]] || fail "$2: status fingerprint says '${got}', not '$1'"
+}
+# The Chromium files hold exactly the level's keys (none with off), and Firefox's both forms the level's preferences
+fingerprint_check() {
+    local want="$1" label="$2" dir file keys
+    level "${want}" "${label}"
+    for dir in "${CHROMIUM_FILES[@]}" "${EXT}/org.chromium.Chromium.Extension.amethystora/${ARCH}/1" \
+        "${EXT}/io.github.ungoogled_software.ungoogled_chromium.Extension.amethystora/${ARCH}/1"; do
+        file="${dir}/policies/managed/12-amethystora-fingerprint.json"
+        if [[ "${want}" == off ]]; then lacks "${file}" "${label}"; continue; fi
+        keys="${STANDARD}"
+        [[ "${want}" == strict ]] && keys="${STRICT}"
+        has "${file}" "${label}"
+        holds "${file}" "keys == ${keys}" "${label}"
+    done
+    for file in "${FIREFOX}" "${FLATPAK}"; do
+        if [[ "${want}" == off ]]; then
+            [[ ! -e "${file}" ]] || holds "${file}" '.policies | (has("EnableTrackingProtection") or (.Preferences // {} | has("privacy.fingerprintingProtection"))) | not' "${label}"
+            continue
+        fi
+        holds "${file}" 'has("amethystora") and (.policies.EnableTrackingProtection | .Value and .Fingerprinting and .SuspectedFingerprinting)
+            and .policies.Preferences["privacy.fingerprintingProtection"] == {Value: true, Status: "locked"}' "${label}"
+        holds "${file}" ".policies.Preferences | has(\"privacy.fingerprintingProtection.overrides\") == $([[ "${want}" == strict ]] && echo true || echo false)" "${label}"
+    done
+}
+
+expect "off off" "before fingerprinting"
+fingerprint_check off "to begin with"
+"${POLICY}" fingerprint standard >/dev/null
+expect "off off" "fingerprinting alone is neither protection nor privacy"
+fingerprint_check standard "standard"
+check_flatpak() { holds "${FLATPAK}" '.policies.DisableAppUpdate == true' "$1"; }
+check_flatpak "Firefox's Flatpak with fingerprinting alone"
+"${POLICY}" fingerprint strict >/dev/null
+fingerprint_check strict "strict"
+holds "${CHROMIUM_FILES[0]}/policies/managed/12-amethystora-fingerprint.json" '.WebRtcIPHandling == "disable_non_proxied_udp" and .EnableMediaRouter == false' "strict"
+# Calls go on working: WebRTC itself is never turned off
+holds "${FIREFOX}" '.policies.Preferences | has("media.peerconnection.enabled") | not' "strict"
+"${POLICY}" fingerprint standard >/dev/null
+fingerprint_check standard "back to standard"
+
+# The three together, in one Firefox file whose preferences are put together
+"${POLICY}" on >/dev/null
+"${POLICY}" privacy on >/dev/null
+"${POLICY}" fingerprint strict >/dev/null
+all_three() {
+    expect "on on" "$1"
+    fingerprint_check strict "$1"
+    holds "${FIREFOX}" '.policies | .DisableTelemetry == true and has("ExtensionSettings") and .Preferences["dom.webserial.enabled"].Value == false
+        and .Preferences["privacy.fingerprintingProtection.overrides"].Status == "locked"' "$1"
+}
+all_three "all three"
+# No command of the other parts drops it
+"${POLICY}" allow bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb >/dev/null && all_three "after allow"
+"${POLICY}" disallow bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb >/dev/null && all_three "after disallow"
+"${POLICY}" refresh >/dev/null && all_three "after refresh"
+"${POLICY}" on >/dev/null && all_three "after on"
+"${POLICY}" off >/dev/null
+expect "off on" "protection off beside fingerprinting"
+fingerprint_check strict "protection off beside fingerprinting"
+"${POLICY}" privacy off >/dev/null
+expect "off off" "privacy off beside fingerprinting"
+fingerprint_check strict "privacy off beside fingerprinting"
+# ...and it drops none of theirs
+"${POLICY}" on >/dev/null
+"${POLICY}" privacy on >/dev/null
+"${POLICY}" fingerprint off >/dev/null
+fingerprint_check off "fingerprinting off beside the others"
+expect "on on" "fingerprinting off beside the others"
+check true true "fingerprinting off beside the others"
+"${POLICY}" off >/dev/null
+"${POLICY}" privacy off >/dev/null
+[[ -z "$(find "${T}/etc/firefox" "${T}/etc/brave" "${T}/etc/chromium" "${T}/etc/opt" "${EXT}" "${T}/etc/amethystora" -mindepth 1 2>/dev/null |
+    grep -v '/browser-extensions$')" ]] || fail "something is left behind after fingerprinting"
+
+# A level that is no level is refused, and a damaged file is off, never a file's name
+"${POLICY}" fingerprint everything >/dev/null 2>&1 && fail "a level that is none was taken"
+"${POLICY}" fingerprint >/dev/null 2>&1 && fail "no level was taken for one"
+mkdir -p "${T}/etc/amethystora"
+echo "../../../etc/passwd" >"${T}/etc/amethystora/browser-fingerprint"
+level off "a damaged level"
+"${POLICY}" refresh >/dev/null || fail "refresh with a damaged level"
+rm -f "${T}/etc/amethystora/browser-fingerprint"
+
+# A Firefox policy that is not ours stays, byte for byte, and the Chromium files are written all the same
+mkdir -p "${FIREFOX%/*}"
+printf '{"policies":{"DisableTelemetry":false}}' >"${FIREFOX}"
+cp "${FIREFOX}" "${T}/theirs.json"
+"${POLICY}" fingerprint strict >/dev/null 2>&1
+has "${CHROMIUM_FILES[0]}/policies/managed/12-amethystora-fingerprint.json" "beside a Firefox policy that is not ours"
+"${POLICY}" fingerprint off >/dev/null 2>&1
+cmp -s "${FIREFOX}" "${T}/theirs.json" || fail "a Firefox policy that is not ours was changed by fingerprinting"
+rm -f "${FIREFOX}"
+
+# Two parts that set one preference make it fail, as one key does
+cp "${SHARE}"/*.json "${BAD}/"
+jq '.policies.Preferences["dom.webserial.enabled"] = {Value: true, Status: "locked"}' "${SHARE}/firefox-fingerprint-strict.json" \
+    >"${BAD}/firefox-fingerprint-strict.json"
+echo strict >"${T}/strict"
+if AMETHYSTORA_BROWSER_SHARE="${BAD}" AMETHYSTORA_BROWSER_FINGERPRINT="${T}/strict" "${POLICY}" show firefox >/dev/null 2>&1; then
+    fail "the merge went on with a preference two parts set"
+fi
+
+# `show` prints each level by itself, and nothing that is ended, deprecated or only strict's in standard
+for name in standard strict; do
+    "${POLICY}" show "chromium-fingerprint-${name}" | jq -e 'keys | any(. == "UserAgentReduction" or startswith("PrivacySandbox") or . == "WebRtcLocalIpsAllowedUrls") | not' >/dev/null ||
+        fail "chromium-fingerprint-${name} holds a policy that does nothing"
+    "${POLICY}" show "firefox-fingerprint-${name}" | jq -e '.policies | has("ExtensionSettings") or has("DisableTelemetry") | not' >/dev/null ||
+        fail "show firefox-fingerprint-${name} holds another part"
+    # EnableTrackingProtection without Value turns tracking protection off, and locks it off
+    jq -e '.policies.EnableTrackingProtection.Value == true' "${SHARE}/firefox-fingerprint-${name}.json" >/dev/null || fail "${name}: tracking protection would be turned off"
+done
+# Every preference is under a prefix Firefox's policy engine accepts (allowedPrefixes in browser/components/enterprisepolicies/
+# Policies.sys.mjs): it ignores any other, with a line in about:policies that nobody reads
+PREFIXES='^(privacy\.fingerprintingProtection|privacy\.globalprivacycontrol\.enabled$|dom\.|geo\.|media\.)'
+for file in "${SHARE}"/firefox*.json; do
+    bad="$(jq -r '.policies.Preferences // {} | keys[]' "${file}" | grep -vE "${PREFIXES}" || true)"
+    [[ -z "${bad}" ]] || fail "${file##*/}: Firefox takes no policy for ${bad//$'\n'/ }"
+done
 
 echo "test-browser-policy: ok"

@@ -2706,10 +2706,13 @@ DRIFT_PATHS=(amethystora audit authselect brave/policies chromium/policies clamd
     polkit-1/rules.d profile profile.d rc.d/rc.local security ssh/sshd_config ssh/sshd_config.d sudoers
     sudoers.d sysctl.conf sysctl.d tmpfiles.d udev/rules.d usbguard xdg/autostart)
 # ...less what the image's own recipes and services write there as a matter of course
-EXPECTED_DRIFT=" amethystora/security.conf amethystora/agent.conf amethystora/ips-allowed amethystora/browser-extensions amethystora/browser-privacy \
+EXPECTED_DRIFT=" amethystora/security.conf amethystora/agent.conf amethystora/ips-allowed amethystora/browser-extensions amethystora/browser-privacy amethystora/browser-fingerprint \
+amethystora/anti-fingerprint-allow.txt amethystora/anti-fingerprint-block.txt \
 amethystora/hardening-off amethystora/hardening-on amethystora/firewall-home amethystora/vscodium-extensions amethystora/tunnel.conf amethystora/lookalike-hold \
 amethystora/abusech.key amethystora/snapshot-excludes amethystora/snapshot-location \
 audit/audit.rules audit/audit.rules.prev audit/rules.d/60-amethystora.rules audit/rules.d/61-amethystora-home.rules \
+brave/policies/managed/12-amethystora-fingerprint.json chromium/policies/managed/12-amethystora-fingerprint.json \
+opt/chrome/policies/managed/12-amethystora-fingerprint.json opt/edge/policies/managed/12-amethystora-fingerprint.json \
 brave/policies/managed/10-amethystora.json chromium/policies/managed/10-amethystora.json brave/policies/managed/11-amethystora-privacy.json chromium/policies/managed/11-amethystora-privacy.json \
 firefox/policies/policies.json modprobe.d/tuned.conf opt/chrome/policies/managed/10-amethystora.json opt/chrome/policies/managed/11-amethystora-privacy.json \
 opt/edge/policies/managed/10-amethystora.json opt/edge/policies/managed/11-amethystora-privacy.json security/opasswd usbguard/rules.conf \

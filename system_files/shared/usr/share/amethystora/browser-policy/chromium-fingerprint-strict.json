@@ -1,0 +1,9 @@
+{
+    "DefaultLocalFontsSetting": 2,
+    "DefaultWindowManagementSetting": 2,
+    "DefaultIdleDetectionSetting": 2,
+    "DefaultSensorsSetting": 2,
+    "DefaultGeolocationSetting": 2,
+    "EnableMediaRouter": false,
+    "WebRtcIPHandling": "disable_non_proxied_udp"
+}

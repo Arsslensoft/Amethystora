@@ -111,6 +111,7 @@ installing extensions cannot be changed in its settings, or an extension is refu
 list) and `status privacy` (data collection off), and `/etc/firefox/policies/policies.json`, which holds
 either part's policies. The image ships none: the user turned one on. Change: `ame security browser` for
 the extension list, `ame security browser privacy off` to let browsers send data again (the user's).
+Anti-fingerprinting (`status fingerprint`) writes a third part, `ame security anti-fingerprint` (below).
 
 ## The kernel
 
@@ -343,6 +344,15 @@ may run `ame security plugin-approval on`, never `off`.
 
 Symptom: npm, pnpm or uv refuse a version published in the last few days; Homebrew refuses a bottle without a
 build attestation, or needs gh and a GitHub login. Change: wait, pin an older version, or each one's `off`.
+
+### anti-fingerprint
+
+Symptom: a tracker's or telemetry host (Sentry's, Datadog's, Segment's and others' intake) does not resolve, or a developer's own
+test events do not arrive; Firefox shows times in UTC, and sites see fewer processors; a site cannot get the location, or a browser cannot
+cast; a Flatpak app does not know the computer's name. Confirm: `/usr/libexec/amethystora-anti-fingerprint status --json` (the
+level, the blocker, and the names added or allowed), `resolvectl status amethyst-af0`. Change, the user's own to run: `ame
+security anti-fingerprint pause` (ten minutes) or `allow NAME` for a name, `standard` for what only strict does, or `off`, which
+puts back what the switch changed. Never loosen it for the user; `standard` and `strict` the agent may run when asked.
 
 ### no-coredumps, locked-poweroff, boot-password, network-daemons
 

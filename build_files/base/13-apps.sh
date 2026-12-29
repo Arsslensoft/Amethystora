@@ -32,6 +32,13 @@ done
 # built into it are listed with the apps' in ${LICENSE_DIR}/crates.
 install -Dpm0755 /apps-stage/out/amethystora-sensor /usr/libexec/amethystora-sensor
 install -Dpm0755 /apps-stage/out/amethystora-net-guard /usr/libexec/amethystora-net-guard
+# What answers for the names `ame security anti-fingerprint` blocks. The layer image-versions.yml pins may be older than the program:
+# the unit is then skipped, and the switch says that trackers are not blocked
+if [[ -e /apps-stage/out/amethystora-dns-block ]]; then
+    install -Dpm0755 /apps-stage/out/amethystora-dns-block /usr/libexec/amethystora-dns-block
+else
+    echo "::warning::The apps layer has no amethystora-dns-block yet: this image blocks no trackers"
+fi
 install -Dpm0644 /apps-stage/apps/sensor/src/bpf/COPYING /usr/share/licenses/amethystora-sensor/COPYING
 
 # Ask before connect's daemon (amethystora-outbound.service), off until CONNECT_ASK is watch or ask: no GTK, its

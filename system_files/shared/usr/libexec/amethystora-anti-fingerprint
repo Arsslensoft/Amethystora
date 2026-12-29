@@ -1,0 +1,354 @@
+#!/usr/bin/bash
+# What `ame security anti-fingerprint` changes beside its own files: other switches, the browsers' level and the tracker blocker,
+# with what each setting was before, so that off puts back exactly what was changed and nothing a person set since. The switch, its
+# level and its files are amethystora-hardening's, which calls `apply`.
+#
+#   amethystora-anti-fingerprint status [--json]   the level, the tracker blocker and what the switch changed
+#   amethystora-anti-fingerprint list              every name that is blocked, and the ones this machine added or allows
+#   amethystora-anti-fingerprint paused            exit 0 while a pause of the blocker lasts
+#   amethystora-anti-fingerprint allow NAME        as root: let a blocked name, and what is under it, resolve
+#   amethystora-anti-fingerprint block NAME        as root: block a name and what is under it
+#   amethystora-anti-fingerprint reset NAME        as root: forget what allow or block said of it
+#   amethystora-anti-fingerprint pause             as root: block nothing for ten minutes, or until the next start
+#   amethystora-anti-fingerprint resume            as root: end a pause
+#   amethystora-anti-fingerprint apply LEVEL       as root, for amethystora-hardening: off, standard or strict
+#
+# The record is one line for each value changed, "LEVEL SETTING PREVIOUS GIVEN", in /var/lib/amethystora/anti-fingerprint-state. An
+# image built with the switch on (amethystora-image-policy) keeps it in /usr/share/amethystora/anti-fingerprint/state, since a machine
+# has an image's /var from its first install alone; it is read while the machine has no record of its own, and off leaves an empty
+# one, so that it is used once.
+
+set -uo pipefail
+
+# AMETHYSTORA_HARDENING_ROOT is for the tests in build_files/shared: a stand-in / with no running system beside it
+ROOT="${AMETHYSTORA_HARDENING_ROOT:-}"
+export AMETHYSTORA_MAC_ROOT="${ROOT}" AMETHYSTORA_BROWSER_ROOT="${ROOT}" AMETHYSTORA_DNS_BLOCK_ROOT="${ROOT}"
+HARDENING=/usr/libexec/amethystora-hardening
+BROWSER=/usr/libexec/amethystora-browser-policy
+MAC=/usr/libexec/amethystora-mac
+LINK=/usr/libexec/amethystora-dns-block-link
+RESPONDER=/usr/libexec/amethystora-dns-block
+STATE="${ROOT}/var/lib/amethystora/anti-fingerprint-state"
+IMAGE_STATE="${ROOT}/usr/share/amethystora/anti-fingerprint/state"
+ALLOWED="${ROOT}/etc/amethystora/anti-fingerprint-allow.txt"
+BLOCKED="${ROOT}/etc/amethystora/anti-fingerprint-block.txt"
+PAUSED="${ROOT}/run/amethystora-dns-block/paused"
+UNIT=amethystora-dns-block.service
+RESUME=amethystora-dns-block-resume.timer
+NAME='^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'
+
+usage() {
+    echo "usage: ${0##*/} status [--json]|list|paused|allow NAME|block NAME|reset NAME|pause|resume|apply off|standard|strict" >&2
+    exit 64
+}
+
+# As a person, the change is made with sudo, which asks
+as_root() { [[ "${EUID}" -eq 0 ]] || exec sudo /usr/libexec/amethystora-anti-fingerprint "$@"; }
+# Not in an image's build, nor under a test's stand-in /
+running() { [[ -z "${ROOT}" && -d /run/systemd/system ]]; }
+building() { [[ -z "${ROOT}" ]] && ! running; }
+sealed() { [[ -e /usr/share/amethystora/sealed ]]; }
+
+# --- What each level changes, and back -------------------------------------------------------------------------
+
+get() {
+    case "$1" in
+        mac) "${MAC}" status ;;
+        browser) "${BROWSER}" status fingerprint ;;
+        *) "${HARDENING}" is-on "$1" && echo on || echo off ;;
+    esac
+}
+
+# Said by the helper itself when it fails; what it says when it does not is not this switch's to say
+put() {
+    case "$1" in
+        mac) "${MAC}" "$2" >/dev/null ;;
+        browser) "${BROWSER}" fingerprint "$2" >/dev/null ;;
+        *) "${HARDENING}" set "$1" "$2" >/dev/null ;;
+    esac
+}
+
+# "SETTING VALUE" a line. An address of its own on every network but the ones named home (away) stays as it is, and so does a
+# browser level that is already as strict
+wanted() {
+    case "$1" in
+        standard)
+            [[ "$(get mac)" != off ]] || echo "mac on"
+            printf '%s on\n' ipv6-privacy bluetooth-privacy
+            [[ "$(get browser)" != off ]] || echo "browser standard"
+            ;;
+        strict)
+            echo "browser strict"
+            # A sealed image has the count off, and cannot turn it on again
+            sealed || echo "countme off"
+            echo "firmware-metadata off"
+            ;;
+    esac
+}
+
+declare -a RECORD=()
+
+read_record() {
+    local file line
+    RECORD=()
+    for file in "${STATE}" "${IMAGE_STATE}"; do
+        [[ -f "${file}" ]] || continue
+        while read -r line; do
+            [[ "${line}" =~ ^(standard|strict)\ [a-z0-9-]+\ [a-z]+\ [a-z]+$ ]] && RECORD+=("${line}")
+        done <"${file}"
+        return 0
+    done
+}
+
+write_record() {
+    local file="${STATE}" mode=0600
+    building && file="${IMAGE_STATE}" mode=0644
+    if [[ ${#RECORD[@]} -eq 0 && ! -f "${IMAGE_STATE}" ]]; then
+        rm -f "${file}"
+        return 0
+    fi
+    mkdir -p "${file%/*}" && { [[ ${#RECORD[@]} -eq 0 ]] || printf '%s\n' "${RECORD[@]}"; } |
+        install -m "${mode}" /dev/stdin "${file}.new" && mv -f "${file}.new" "${file}"
+}
+
+# Undoes the record's lines from the last back to number FROM (of LEVEL alone, where one is named): each setting that still reads
+# what it was given goes back to what it was, and one that does not is a person's by now. A line that could not be undone is kept
+undo() {
+    local from="$1" only="${2:-}" i level setting previous given failed=0
+    for ((i = ${#RECORD[@]} - 1; i >= from; i--)); do
+        read -r level setting previous given <<<"${RECORD[i]}"
+        [[ -z "${only}" || "${level}" == "${only}" ]] || continue
+        if [[ "$(get "${setting}")" == "${given}" ]] && ! put "${setting}" "${previous}"; then
+            echo "${setting} could not be put back to ${previous}." >&2
+            failed=1
+            continue
+        fi
+        unset "RECORD[i]"
+    done
+    RECORD=("${RECORD[@]}")
+    write_record || failed=1
+    return "${failed}"
+}
+
+# Whether the record has a line of LEVEL for SETTING: the first one made says what it was before the switch
+recorded() {
+    local line
+    for line in "${RECORD[@]}"; do [[ "${line}" == "$1 $2 "* ]] && return 0; done
+    return 1
+}
+
+raise() {
+    local level="$1" setting value now
+    while read -r setting value <&3; do
+        now="$(get "${setting}")"
+        [[ "${now}" != "${value}" ]] || continue
+        if ! recorded "${level}" "${setting}"; then
+            RECORD+=("${level} ${setting} ${now} ${value}")
+            # Before the change, so that one cut short is undone too
+            write_record || { unset 'RECORD[-1]'; echo "The record of what changed could not be written." >&2; return 1; }
+        fi
+        if ! put "${setting}" "${value}"; then
+            echo "${setting} could not be set to ${value}." >&2
+            return 1
+        fi
+    done 3< <(wanted "${level}")
+    return 0
+}
+
+start_blocker() {
+    running || return 0
+    systemctl reset-failed "${UNIT}" 2>/dev/null
+    systemctl start "${UNIT}" || { echo "The tracker blocker could not be started." >&2; return 1; }
+}
+
+stop_blocker() {
+    rm -f "${PAUSED}"
+    running || return 0
+    systemctl stop "${RESUME}" "${UNIT}" 2>/dev/null
+    return 0
+}
+
+apply() {
+    local level="$1" before was_active=no failed=0
+    read_record
+    before="${#RECORD[@]}"
+    if [[ "${level}" == off ]]; then
+        stop_blocker
+        undo 0 || failed=1
+        return "${failed}"
+    fi
+    running && systemctl is-active --quiet "${UNIT}" && was_active=yes
+    # A line that cannot be undone is said, and kept for off
+    [[ "${level}" == strict ]] || undo 0 strict
+    before="${#RECORD[@]}"
+    if raise standard && { [[ "${level}" != strict ]] || raise strict; } && start_blocker; then return 0; fi
+    # What was done in this run is undone, and only that
+    undo "${before}"
+    [[ "${was_active}" == yes ]] || stop_blocker
+    return 1
+}
+
+# --- The names ---------------------------------------------------------------------------------------------------
+
+valid_name() {
+    local name="${1,,}"
+    name="${name%.}"
+    [[ ${#name} -le 253 && "${name}" =~ ${NAME} ]] || { echo "Not a name such as events.example.com: $1" >&2; exit 65; }
+    echo "${name}"
+}
+
+own() { grep -E "${NAME}" "$1" 2>/dev/null || true; }
+# Whether FILE has NAME, read whole: grep -q would leave own writing to nobody, which pipefail counts as a failure
+owns() { grep -qxF -- "$2" <<<"$(own "$1")"; }
+
+# Writes FILE without NAME, and with it at the end where ADD is yes
+keep() {
+    local file="$1" name="$2" add="$3" lines
+    lines="$(own "${file}" | grep -vxF -- "${name}")"
+    [[ "${add}" != yes ]] || lines+="${lines:+$'\n'}${name}"
+    if [[ -z "${lines}" ]]; then rm -f "${file}"; return; fi
+    mkdir -p "${file%/*}"
+    printf '%s\n' "${lines}" | install -m 0644 /dev/stdin "${file}.new" && mv -f "${file}.new" "${file}"
+}
+
+# The blocked name that NAME is, or is under
+covering() {
+    local name="$1" names
+    names=$'\n'"$("${LINK}" effective-domains)"$'\n'
+    while [[ "${name}" == *.* ]]; do
+        [[ "${names}" != *$'\n'"${name}"$'\n'* ]] || { echo "${name}"; return 0; }
+        name="${name#*.}"
+    done
+    return 1
+}
+
+under_allowed() {
+    local name="$1"
+    while [[ "${name}" == *.* ]]; do
+        owns "${ALLOWED}" "${name}" && { echo "${name}"; return 0; }
+        name="${name#*.}"
+    done
+    return 1
+}
+
+# The responder reads the new list before its next answer, and systemd-resolved gets the new names
+reload() {
+    running || return 0
+    systemctl is-active --quiet "${UNIT}" || return 0
+    systemctl reload "${UNIT}" || { echo "The tracker blocker did not take the change." >&2; return 1; }
+}
+
+# --- What it says --------------------------------------------------------------------------------------------------
+
+paused() { [[ -e "${PAUSED}" ]] && "${HARDENING}" is-on anti-fingerprint; }
+
+# on, paused, off, missing (an image whose apps do not have the responder yet), or failed
+blocker() {
+    if ! "${HARDENING}" is-on anti-fingerprint; then echo off
+    elif [[ ! -x "${RESPONDER}" ]]; then echo missing
+    elif paused; then echo paused
+    elif running && ! systemctl is-active --quiet "${UNIT}"; then echo failed
+    else echo on; fi
+}
+
+level() {
+    if "${HARDENING}" is-on anti-fingerprint strict; then echo strict
+    elif "${HARDENING}" is-on anti-fingerprint; then echo standard
+    else echo off; fi
+}
+
+status() {
+    local names state
+    names="$("${LINK}" effective-domains | grep -c .)"
+    state="$(blocker)"
+    if [[ "${1:-}" == --json ]]; then
+        jq -n --arg level "$(level)" --arg blocker "${state}" --argjson names "${names}" \
+            --arg allowed "$(own "${ALLOWED}")" --arg blocked "$(own "${BLOCKED}")" \
+            '{$level, $blocker, $names, allowed: ($allowed | split("\n") | map(select(. != ""))),
+              blocked: ($blocked | split("\n") | map(select(. != "")))}'
+        return
+    fi
+    export TEXTDOMAIN=amethystora NAMES="${names}"
+    # shellcheck source=/dev/null
+    source gettext.sh
+    echo "$(gettext "Anti-fingerprinting"): $(level)"
+    case "${state}" in
+        on) eval_ngettext "Trackers: \${NAMES} name is blocked, with everything under it." "Trackers: \${NAMES} names are blocked, with everything under them." "${names}" ;;
+        paused) gettext "Trackers: paused, for ten minutes at most. ame security anti-fingerprint resume ends the pause." ;;
+        missing) gettext "Trackers: not blocked. This image does not have the blocker yet." ;;
+        failed) gettext "Trackers: not blocked, since the blocker does not run. See: systemctl status amethystora-dns-block.service" ;;
+        off) gettext "Trackers: not blocked." ;;
+    esac
+    echo
+}
+
+case "${1:-}" in
+    status)
+        [[ $# -le 2 && "${2:---json}" == --json ]] || usage
+        status "${2:-}"
+        ;;
+    list)
+        "${LINK}" effective-domains
+        own "${BLOCKED}" | sed 's/$/  (added here)/' >&2
+        own "${ALLOWED}" | sed 's/$/  (allowed here)/' >&2
+        ;;
+    paused)
+        paused
+        ;;
+    allow)
+        [[ $# -eq 2 ]] || usage
+        name="$(valid_name "$2")" || exit
+        as_root "$@"
+        if whose="$(covering "${name}")" && [[ "${whose}" != "${name}" ]] && ! owns "${BLOCKED}" "${name}"; then
+            echo "${whose} is what is blocked, with everything under it: allow that name instead." >&2
+            exit 1
+        fi
+        keep "${BLOCKED}" "${name}" no && keep "${ALLOWED}" "${name}" yes && reload || exit 1
+        echo "${name} resolves again, with everything under it."
+        ;;
+    block)
+        [[ $# -eq 2 ]] || usage
+        name="$(valid_name "$2")" || exit
+        as_root "$@"
+        if whose="$(under_allowed "${name}")" && [[ "${whose}" != "${name}" ]]; then
+            echo "${whose} is allowed, with everything under it: ame security anti-fingerprint reset ${whose} first." >&2
+            exit 1
+        fi
+        keep "${ALLOWED}" "${name}" no && keep "${BLOCKED}" "${name}" yes && reload || exit 1
+        echo "${name} is blocked, with everything under it$("${HARDENING}" is-on anti-fingerprint || echo ", once anti-fingerprinting is on")."
+        ;;
+    reset)
+        [[ $# -eq 2 ]] || usage
+        name="$(valid_name "$2")" || exit
+        as_root "$@"
+        keep "${ALLOWED}" "${name}" no && keep "${BLOCKED}" "${name}" no && reload || exit 1
+        echo "${name} is as the image has it."
+        ;;
+    pause)
+        [[ $# -eq 1 ]] || usage
+        as_root "$@"
+        "${HARDENING}" is-on anti-fingerprint || { echo "Anti-fingerprinting is off: there is nothing to pause." >&2; exit 1; }
+        mkdir -p "${PAUSED%/*}" && : >"${PAUSED}" || exit 1
+        if running; then
+            # Restarted, the timer counts its ten minutes from now. Without it the pause would not end, so there is none
+            systemctl restart "${RESUME}" || { rm -f "${PAUSED}"; echo "The pause could not be set to end, so it was not begun." >&2; exit 1; }
+            systemctl stop "${UNIT}"
+        fi
+        echo "Trackers are not blocked for ten minutes."
+        ;;
+    resume)
+        [[ $# -eq 1 ]] || usage
+        as_root "$@"
+        rm -f "${PAUSED}"
+        if running; then systemctl stop "${RESUME}" 2>/dev/null; fi
+        "${HARDENING}" is-on anti-fingerprint || exit 0
+        start_blocker || exit 1
+        echo "Trackers are blocked again."
+        ;;
+    apply)
+        [[ $# -eq 2 && "$2" =~ ^(off|standard|strict)$ ]] || usage
+        [[ "${EUID}" -eq 0 ]] || { echo "Changing a security setting needs root." >&2; exit 77; }
+        apply "$2"
+        ;;
+    *) usage ;;
+esac

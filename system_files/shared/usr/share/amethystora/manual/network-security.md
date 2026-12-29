@@ -170,6 +170,64 @@ Avahi, which lets printers and other devices find this machine by name, still an
 network, as it can be told about interfaces and not networks. `ame security network-daemons` turns it off
 ([Stricter settings](security-switches.md#stricter-settings)).
 
+## Anti-fingerprinting
+
+Sites, trackers and networks can recognise a computer without a cookie, by what it says about itself: its address, its
+name, its fonts, its screens, its time zone. This makes it say less. It is **off by default**.
+
+```bash
+ame security anti-fingerprint            # the menu
+ame security anti-fingerprint standard   # what costs little
+ame security anti-fingerprint strict     # more, at a price
+ame security anti-fingerprint off        # everything back as it was
+ame security anti-fingerprint status
+```
+
+`off` puts back what the switch changed, and leaves what you changed yourself since.
+
+### What each level does
+
+| | `standard` | `strict` adds |
+| --- | --- | --- |
+| Networks | [An address of its own on each](#a-different-address-on-each-network), if you had not set it; IPv6 and Bluetooth privacy on | |
+| Firefox | Its fingerprinting and tracker protection on for every site, and sites told not to sell or share your data | Every protection it has: sites see the time as UTC and common values for the processor and the screen; no location, no gamepads, and calls that give sites no address of your network |
+| Brave, Chrome, Chromium, Edge | No list of your fonts or screens, no sensors, no idle time | No location, no casting to a TV, and calls through TCP or a relay |
+| Developer tools | Asked, by the variables their makers read (`DO_NOT_TRACK` and others), to send no usage data | Claude Code asked to send nothing that is not needed |
+| Flatpak apps | Cannot ask the system for the computer's name, its place or its neighbours | Cannot list disks or read NetworkManager's networks |
+| Trackers | The names of servers that only collect usage data, errors or visits do not resolve | |
+| This computer's own reports | | [Fedora's count and the firmware catalogue](security-switches.md#what-the-image-enforces) off |
+
+Browsers and apps follow from their next start, developer tools from your next login, networks from the next time each
+connects, and trackers at once.
+
+### Blocked trackers
+
+The names blocked, and everything under them, are in `ame security anti-fingerprint list`, with whose each is in
+`/usr/share/amethystora/anti-fingerprint/blocklist.txt`. Only servers that do nothing but receive are on it, so the sites and
+tools of the same companies go on working. It works beside [encrypted DNS](#encrypted-dns), and sends no name anywhere.
+
+```bash
+ame security anti-fingerprint allow <name>   # let one through, with what is under it
+ame security anti-fingerprint block <name>   # block one more
+ame security anti-fingerprint reset <name>   # as the image has it
+ame security anti-fingerprint pause          # block nothing for ten minutes
+ame security anti-fingerprint resume
+```
+
+**If you make apps that report to one of these**, such as Sentry or Datadog, your own test events are blocked too: allow the
+name, or pause.
+
+An app that looks names up over its own encrypted DNS, or connects to an address without a name, is not stopped.
+
+### What stays visible
+
+- **An account you sign in to** knows you, wherever you sign in from.
+- **Your internet address**, which only a [VPN](#the-tunnel-away-from-home) hides, with the languages your browser asks for.
+- **Your graphics card's brand** and the size of your browser's window.
+- **Programs outside Flatpak** read what they like about the computer.
+- **Being unusual**: few people use these settings, so a site that looks closely can see that they are on. For browsing that
+  has to be anonymous, use the Tor Browser.
+
 ## Short names
 
 A name without a dot, `nas` or `printer`, is not asked of the devices on the network (LLMNR): any of them may answer
