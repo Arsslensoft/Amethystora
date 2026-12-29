@@ -16,6 +16,8 @@
 #                                                 image's without one), firewall-away the home connections
 #   amethystora-hardening ask NAME [ARG] [on|off] say what it does, ask, and set it with sudo: the
 #                                                 `ame security NAME` recipes
+#   amethystora-hardening refresh                 write anti-fingerprinting's files again where an image's update changed
+#                                                 what they are made from (root): amethystora-anti-fingerprint.service
 #   amethystora-hardening managed                 what the switches have written in /etc, one
 #                                                 "path<TAB>mask|file" a line, for the security watcher
 #   amethystora-hardening expected PATH           what a switch writes at /etc/PATH
@@ -337,7 +339,55 @@ flatpak_switched() {
     is_off app-sandbox || is_on anti-fingerprint || grep -qxF -- "${SANDBOX_MARK}" "${IMAGE_ETC}/${SANDBOX}" 2>/dev/null
 }
 
-place_flatpak_global() { if flatpak_switched; then place "${SANDBOX}"; else place "${SANDBOX}" image; fi; }
+place_flatpak_global() {
+    if flatpak_switched; then place "${SANDBOX}"; else place "${SANDBOX}" image; fi || return 1
+    note_placed "${SANDBOX}"
+}
+
+# What anti-fingerprinting's files were when they were written, "SHA256  PATH" a line, so that an image's update can be followed
+# without ever writing over what a person made of one since. Not in an image's build: those files are the image's own, and follow it
+PLACED="${ROOT}/var/lib/amethystora/anti-fingerprint-files"
+note_placed() {
+    local rel lines=""
+    [[ -n "${ROOT}" || -d /run/systemd/system ]] || return 0
+    if ! is_on anti-fingerprint; then rm -f "${PLACED}"; return 0; fi
+    [[ ! -f "${PLACED}" ]] || lines="$(<"${PLACED}")"
+    for rel in "$@"; do
+        lines="$(awk -v rel="${rel}" 'substr($0, 67) != rel && $0 != ""' <<<"${lines}")"
+        [[ ! -f "${ETC}/${rel}" ]] || lines+="${lines:+$'\n'}$(cd "${ETC}" && sha256sum "${rel}")"
+    done
+    mkdir -p "${PLACED%/*}" && printf '%s\n' "${lines}" >"${PLACED}.new" && mv "${PLACED}.new" "${PLACED}"
+}
+
+# After an image's update: each of those files that is still as it was written, and that this image would write otherwise, is
+# written again. The browsers' policies in Flatpak's folder are too, which an image cannot carry to a machine that moves to it
+refresh_anti_fingerprint() {
+    local sum rel located=no failed=0
+    is_on anti-fingerprint || return 0
+    while read -r sum rel; do
+        [[ "$(sha256sum <"${ETC}/${rel}" 2>/dev/null)" == "${sum}  -" ]] || continue
+        cmp -s "${ETC}/${rel}" <(expected "${rel}") && continue
+        if place "${rel}" && note_placed "${rel}"; then
+            [[ "${rel}" != dconf/* ]] || located=yes
+        else
+            failed=1
+        fi
+    done < <(grep -E '^[0-9a-f]{64}  [a-z]' "${PLACED}" 2>/dev/null)
+    [[ "${located}" == no ]] || dconf update || failed=1
+    /usr/libexec/amethystora-browser-policy refresh || failed=1
+    return "${failed}"
+}
+
+# One change of anti-fingerprinting at a time, as amethystora-anti-fingerprint has it for the names and the pause: this run ends
+# here, and the change is made by another under the lock. Not in an image's build, where nothing else runs
+one_at_a_time() {
+    [[ -z "${AMETHYSTORA_ANTI_FINGERPRINT_LOCKED:-}" && ( -n "${ROOT}" || -d /run/systemd/system ) ]] || return 0
+    mkdir -p "${ROOT}/run"
+    AMETHYSTORA_ANTI_FINGERPRINT_LOCKED=1 flock -o -w 120 -E 75 "${ROOT}/run/amethystora-anti-fingerprint.lock" "${BASH}" "$0" "$@"
+    local code=$?
+    [[ "${code}" -ne 75 ]] || echo "Another change of anti-fingerprinting is still running." >&2
+    exit "${code}"
+}
 
 # What tools are asked with to send nothing about how they are used, each by the variable its own maker reads
 tracking_env() {
@@ -457,8 +507,7 @@ place() {
     case "${2:-}" in
         image)
             if [[ -e "${shipped}" ]]; then
-                mkdir -p "$(dirname "${ETC}/${rel}")"
-                cp -a "${shipped}" "${ETC}/${rel}"
+                mkdir -p "$(dirname "${ETC}/${rel}")" && cp -a "${shipped}" "${ETC}/${rel}" || return 1
             else
                 rm -f "${ETC}/${rel}"
             fi
@@ -616,14 +665,14 @@ place_anti_fingerprint() {
     local had_location=no
     [[ -e "${ETC}/${LOCATION}" ]] && had_location=yes
     if is_on anti-fingerprint; then
-        place "${TRACKING_ENV}" && place "${TRACKING_PROFILE}" || return 1
+        place "${TRACKING_ENV}" && place "${TRACKING_PROFILE}" && note_placed "${TRACKING_ENV}" "${TRACKING_PROFILE}" || return 1
     else
         place "${TRACKING_ENV}" remove
         place "${TRACKING_PROFILE}" remove
     fi
     place_flatpak_global || return 1
     if is_on anti-fingerprint strict; then
-        place "${LOCATION}" && place "${LOCATION_LOCK}" || return 1
+        place "${LOCATION}" && place "${LOCATION_LOCK}" && note_placed "${LOCATION}" "${LOCATION_LOCK}" || return 1
     else
         place "${LOCATION}" remove
         place "${LOCATION_LOCK}" remove
@@ -978,8 +1027,17 @@ set_switch() {
             local before
             before="$(level "${name}")"
             record "${name}" "${switched}"
-            if place_anti_fingerprint && /usr/libexec/amethystora-anti-fingerprint apply "$(level "${name}")"; then return 0; fi
-            if [[ "${switched}" != off ]]; then
+            if [[ "${switched}" == off ]]; then
+                # Both, whatever becomes of the other: the second is what gives the settings back and stops the blocker
+                local failed=0
+                place_anti_fingerprint || failed=1
+                /usr/libexec/amethystora-anti-fingerprint apply off || failed=1
+                [[ "${failed}" == 0 ]] || echo "Anti-fingerprinting is off, but not all of it could be put back: turn it off again." >&2
+                return "${failed}"
+            fi
+            if place_anti_fingerprint && /usr/libexec/amethystora-anti-fingerprint apply "$(level "${name}")"; then
+                return 0
+            else
                 record "${name}" "${before/standard/on}"
                 place_anti_fingerprint
                 echo "Anti-fingerprinting stays as it was: ${before}." >&2
@@ -1306,7 +1364,7 @@ ask() {
             echo
             stricter "${name}" || extra "${argument}" || echo "${WHEN[${name}]}"
             gum confirm "Turn ${TITLE[${name}]}${argument:+ (${argument})} off?" || exit 0
-            sudo /usr/libexec/amethystora-hardening set "${name}" off ${argument:+"${argument}"}
+            sudo /usr/libexec/amethystora-hardening set "${name}" off ${argument:+"${argument}"} || [[ "${name}" != anti-fingerprint ]] || exit 1
             echo "Off. ame security ${name}${argument:+ ${argument}} on puts it back."
             ;;
         "Turn on" | on | Standard | standard | "Choose home networks" | home)
@@ -1339,7 +1397,8 @@ ask() {
                     stricter "${name}" && { gum confirm "Turn ${TITLE[${name}]}${argument:+ (${argument})} on?" || exit 0; }
                     ;;
             esac
-            sudo /usr/libexec/amethystora-hardening set "${name}" on ${argument:+"${argument}"}
+            # It says itself what it could not do, and what is left
+            sudo /usr/libexec/amethystora-hardening set "${name}" on ${argument:+"${argument}"} || [[ "${name}" != anti-fingerprint ]] || exit 1
             echo "On."
             ;;
         *) exit 0 ;;
@@ -1503,6 +1562,8 @@ case "${1:-}" in
         esac
         [[ $# -le 3 || "$2" == kernel-args || "$2" == firewall-away || "$2" =~ ^(pin-router|vpn-routes|tunnel)$ ]] || usage
         need_root
+        # app-sandbox writes the same Flatpak file
+        [[ ! "$2" =~ ^(anti-fingerprint|app-sandbox)$ ]] || one_at_a_time "$@"
         if [[ -n "${ROOT}" ]]; then
             systemctl() { :; }; nmcli() { :; }; dconf() { :; }; sysctl() { :; }; modprobe() { :; }; udevadm() { :; }
             busctl() { :; }; rfkill() { :; }; firewall-cmd() { :; }; rpm-ostree() { :; }; mount() { :; }; umount() { :; }
@@ -1511,6 +1572,12 @@ case "${1:-}" in
         [[ "${switched}" == standard ]] && switched=on
         shift 3
         set_switch "${name}" "${switched}" "$@"
+        ;;
+    refresh)
+        need_root
+        one_at_a_time "$@"
+        [[ -z "${ROOT}" ]] || dconf() { :; }
+        refresh_anti_fingerprint
         ;;
     managed)
         managed

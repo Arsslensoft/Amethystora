@@ -198,7 +198,8 @@ ame security anti-fingerprint status
 | This computer's own reports | | [Fedora's count and the firmware catalogue](security-switches.md#what-the-image-enforces) off |
 
 Browsers and apps follow from their next start, developer tools from your next login, networks from the next time each
-connects, and trackers at once.
+connects, and trackers at once. An update of the system brings the files it writes up to date at the next start, but for one
+you have changed yourself.
 
 ### Blocked trackers
 

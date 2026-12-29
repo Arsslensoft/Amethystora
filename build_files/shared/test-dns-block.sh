@@ -147,6 +147,8 @@ done
 # systemd reads them without a complaint about them. The responder may not be in the image yet, so a stand-in is what it looks for
 sed "s#^ExecStart=/usr/libexec/amethystora-dns-block #ExecStart=/usr/bin/true #" "${UNITS}/amethystora-dns-block.service" >"${T}/amethystora-dns-block.service"
 cp "${UNITS}"/amethystora-dns-block-resume.* "${T}/"
+said="$(systemd-analyze verify --man=no "${UNITS}/amethystora-anti-fingerprint.service" 2>&1 | grep -F anti-fingerprint)"
+[[ -z "${said}" ]] || fail "systemd says of amethystora-anti-fingerprint.service: ${said}"
 said="$(systemd-analyze verify --man=no "${T}/amethystora-dns-block.service" "${T}/amethystora-dns-block-resume.timer" 2>&1 | grep -F dns-block)"
 [[ -z "${said}" ]] || fail "systemd says of the units: ${said}"
 unit() { grep -qxF -- "$1" "${UNITS}/amethystora-dns-block.service" || fail "amethystora-dns-block.service has no $1"; }

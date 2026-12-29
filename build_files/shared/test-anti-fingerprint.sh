@@ -186,6 +186,45 @@ grep -q "stays as it was: standard" "${T}/said" || fail "what is left is not sai
 [[ "$(json anti-fingerprint .level)" == standard ]] || fail "a strict that failed left $(json anti-fingerprint .level)"
 managed_holds "after a strict that failed"
 
+# To standard fails after strict's settings were put back: strict is whole again, but for what a person changed under it
+fresh
+must strict "strict"
+"${HARDENING}" set firmware-metadata on
+"${MAC}" off >/dev/null
+before="$(settings) $(cat "${STATE}")"
+mv "${R}/etc/NetworkManager" "${T}/nm" 2>/dev/null
+: >"${R}/etc/NetworkManager"
+set_to standard && fail "a standard that could not be reached whole was taken"
+grep -q "stays as it was: strict" "${T}/said" || fail "what is left is not said: $(cat "${T}/said")"
+[[ "$(settings) $(cat "${STATE}")" == "${before}" ]] || fail "strict is not whole after a standard that failed: $(settings) $(cat "${STATE}"), not ${before}"
+managed_holds "after a standard that failed"
+rm -f "${R}/etc/NetworkManager"
+must off "off after a standard that failed"
+are "off off on on on on" "off after a standard that failed"
+
+# Off gives every setting back also where one of its files cannot be
+fresh
+must strict "strict"
+rm -rf "${R}/etc/flatpak"
+: >"${R}/etc/flatpak"
+set_to off && fail "an off that left something was not said to have"
+grep -q "turn it off again" "${T}/said" || fail "what is left is not said: $(cat "${T}/said")"
+are "off off on on on on" "an off with a file that could not be put back"
+rm -f "${R}/etc/flatpak"
+must off "off again"
+nothing_left "off again"
+
+# Two at once: the second waits, and nothing of the first is lost
+for wait in 0.05 0.15 0.3 0.5; do
+    must off "before two at once"
+    "${HARDENING}" set anti-fingerprint strict >/dev/null 2>&1 &
+    sleep "${wait}"
+    must off "off while strict is set"
+    wait $!
+    [[ "$(json anti-fingerprint .level)" == off ]] || must off "off after both"
+    are "off off on on on on" "off while strict was being set, ${wait} s in"
+done
+
 # --- 7. A record nobody should have written is not carried out -----------------------------------------------------------------
 
 fresh
@@ -234,7 +273,7 @@ build() {
         record=/usr/share/amethystora/anti-fingerprint/state
         [[ "$(cat "$record")" == "$(printf "%s\n" "standard mac off on" "standard browser off standard" "strict browser standard strict" "strict firmware-metadata on off")" ]] ||
             fail "the build recorded: $(cat "$record")"
-        [[ "$(stat -c %a "$record")" == 644 && ! -e /var/lib/amethystora/anti-fingerprint-state ]] || fail "the record of a build is not the image own"
+        [[ "$(stat -c %a "$record")" == 644 && ! -e /var/lib/amethystora/anti-fingerprint-state && ! -e /var/lib/amethystora/anti-fingerprint-files ]] || fail "the record of a build is not the image own"
         [[ -f /etc/brave/policies/managed/12-amethystora-fingerprint.json && -f /etc/profile.d/95-amethystora-anti-fingerprint.sh ]] || fail "the image lacks the files"
         # A second build on top of it, as an image from that image is, adds nothing twice
         /usr/libexec/amethystora-image-policy "$1/policy" || fail "the policy was refused over itself"
@@ -320,6 +359,30 @@ command -v flatpak >/dev/null && for level in standard strict; do
     must off off
 done
 
+# An image's update: a file still as it was written follows the image, and one a person made theirs does not
+fresh
+must standard "before an update"
+refresh() { "${HARDENING}" refresh >"${T}/said" 2>&1 || fail "$1: $(cat "${T}/said")"; }
+sums() { (cd "${R}/etc" && sha256sum "${ENV}" "${PROFILE}" "${SANDBOX}"); }
+before="$(sums)"
+refresh "nothing to do"
+[[ "$(sums)" == "${before}" ]] || fail "a refresh changed what no update did"
+# As an older image wrote them: other content, and its sums kept
+PLACED="${R}/var/lib/amethystora/anti-fingerprint-files"
+echo OLD=1 >"${R}/etc/${ENV}"
+echo '# an older one' >"${R}/etc/${SANDBOX}"
+sums >"${PLACED}"
+echo 'export MINE=1' >>"${R}/etc/${PROFILE}"
+rm -f "${R}/etc/brave/policies/managed/12-amethystora-fingerprint.json"
+refresh "after an update"
+for rel in "${ENV}" "${SANDBOX}"; do cmp -s "${R}/etc/${rel}" <("${HARDENING}" expected "${rel}") || fail "${rel} is not brought up to the image"; done
+grep -qx 'export MINE=1' "${R}/etc/${PROFILE}" || fail "a refresh wrote over what a person changed"
+[[ -f "${R}/etc/brave/policies/managed/12-amethystora-fingerprint.json" ]] || fail "a browser's policy that was missing is not back"
+must off "off after an update"
+[[ ! -e "${PLACED}" ]] || fail "off left the sums"
+refresh "off"
+nothing_left "a refresh while off"
+
 # --- 10. The pause, and what is said ---------------------------------------------------------------------------------------------
 
 "${HELPER}" pause >/dev/null 2>&1 && fail "a pause began with the switch off"
@@ -333,6 +396,16 @@ must standard "standard"
 must off "off while paused"
 [[ ! -e "${R}/run/amethystora-dns-block/paused" ]] || fail "off left a pause, which the next start would find"
 grep -q 'Trackers: not blocked' <<<"$("${HELPER}" status)" || fail "status, off, says $("${HELPER}" status)"
+
+# A list written by hand: read however it is spelled, and only the name asked about changes
+printf '%s\n' '# mine' 'Events.Example.com # why' 'other.example.org.' >"${R}/etc/amethystora/anti-fingerprint-block.txt"
+[[ "$("${HELPER}" status --json | jq -c .blocked)" == '["events.example.com","other.example.org"]' ]] || fail "a list by hand is read as $("${HELPER}" status --json | jq -c .blocked)"
+"${HELPER}" block third.example.net >/dev/null || fail "a name beside a list by hand"
+[[ "$(cat "${R}/etc/amethystora/anti-fingerprint-block.txt")" == $'# mine\nEvents.Example.com # why\nother.example.org.\nthird.example.net' ]] ||
+    fail "a list by hand became $(cat "${R}/etc/amethystora/anti-fingerprint-block.txt")"
+"${HELPER}" reset events.example.com >/dev/null || fail "reset of a name by hand"
+grep -qi 'events.example' "${R}/etc/amethystora/anti-fingerprint-block.txt" && fail "reset left a name written by hand"
+rm -f "${R}/etc/amethystora/anti-fingerprint-block.txt"
 
 # --- 11. What is refused, and the other switches' words as they were ----------------------------------------------------------------
 

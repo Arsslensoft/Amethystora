@@ -76,6 +76,9 @@ if [[ "${SUITE_PHASE}" == 1 ]]; then
         skip "no Flatpak app is installed to ask for its permissions"
     fi
     watcher_accepts strict
+    # As an older image wrote it: its content, and its sum kept. The start after the update brings it up to this image
+    echo OLDER_IMAGE=1 >/etc/environment.d/95-amethystora-anti-fingerprint.conf
+    sed -i "s#^[0-9a-f]*  environment.d/.*#$(cd /etc && sha256sum environment.d/95-amethystora-anti-fingerprint.conf)#" /var/lib/amethystora/anti-fingerprint-files
     reboot_and_continue
 fi
 
@@ -86,7 +89,10 @@ else
     same "...and it says that this image has no tracker blocker yet" "$("${H}" status --json | jq -r .blocker)" missing
     row | grep -q 'not have the blocker' && ok "...in the report too" || not_ok "the report says of the blocker" "$(row)"
 fi
-check "nothing of it failed at the start" bash -c '! systemctl list-units --failed --plain --no-legend | grep -E "dns-block|systemd-resolved|NetworkManager"'
+check "nothing of it failed at the start" bash -c '! systemctl list-units --failed --plain --no-legend | grep -E "dns-block|anti-fingerprint|systemd-resolved|NetworkManager"'
+same "what an update changed of its files was written again" "$(cat /etc/environment.d/95-amethystora-anti-fingerprint.conf)" \
+    "$("${HARDENING}" expected environment.d/95-amethystora-anti-fingerprint.conf)"
+watcher_accepts "after a restart"
 wait_for 300 has_session
 same "location is still locked" "$(location writable)" false
 

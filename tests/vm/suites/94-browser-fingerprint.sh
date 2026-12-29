@@ -39,7 +39,8 @@ new_drift >"${STATE}/drift.base"
 firefox_says() {
     local profile="${HOME_DIR}/vmlab-ff-fingerprint-$((++SERIAL))" out status=0
     pkill -u "${TEST_USER}" -x firefox || true
-    as_user "mkdir -p ${profile} && (MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 nohup firefox --headless --no-remote --marionette --remote-allow-system-access \
+    # An account whose desktop is dark, which a site may follow at every level
+    as_user "mkdir -p ${profile} && echo 'user_pref(\"ui.systemUsesDarkTheme\", 1);' >${profile}/user.js && (MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 nohup firefox --headless --no-remote --marionette --remote-allow-system-access \
         --profile ${profile} about:blank >${profile}/out.log 2>&1 &)"
     out="$(python3 "${SUITES}/marionette.py" 2828 fingerprint 2>&1)" || status=1
     pkill -u "${TEST_USER}" -x firefox || true
@@ -55,6 +56,7 @@ off="$(firefox_says)" || not_ok "Firefox answers with no policy" "${off}"
 echo "# off: ${off}"
 says "off, a site sees this computer's time zone" "${off}" '.page.zone == "Asia/Tokyo"'
 says "...and location, and gamepads" "${off}" '.page.geolocation and .page.gamepads'
+says "...and that the desktop is dark" "${off}" '.page.dark == true'
 
 check "fingerprint standard" "${H}" fingerprint standard
 standard="$(firefox_says)" || not_ok "Firefox answers at standard" "${standard}"
@@ -73,6 +75,7 @@ echo "# strict: ${strict}"
 says "Firefox took every policy of strict" "${strict}" '.failed != true and .errors == []'
 says "...every protection is on but the one that hides dark mode" "${strict}" \
     '.prefs["privacy.fingerprintingProtection.overrides"] == {value: "+AllTargets,-CSSPrefersColorScheme", locked: true}'
+says "...so a site still follows the dark desktop" "${strict}" '.page.dark == true'
 says "...a site sees UTC" "${strict}" '.page.offset == 0 and .page.zone != "Asia/Tokyo"'
 says "...no location and no gamepads" "${strict}" '(.page.geolocation or .page.gamepads) | not'
 says "...and a call can be made, with no address of this network in it" "${strict}" \

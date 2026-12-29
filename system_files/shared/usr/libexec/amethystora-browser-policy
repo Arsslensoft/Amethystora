@@ -187,6 +187,7 @@ place() {
             return 0
         fi
         content="$("$@")"
+        if [[ -f "${file}" ]] && cmp -s "${file}" - <<<"${content}"; then echo "  ${file}"; return 0; fi
         install -D -m 0644 /dev/stdin "${file}" <<<"${content}"
         echo "  ${file}"
     elif ours "${engine}" "${file}"; then
@@ -269,7 +270,7 @@ case "${1:-}" in
     # Rewrites the policies after site checking was turned on or off, while protection is on
     refresh)
         need_root "$@"
-        if is_on; then rewrite true >/dev/null; fi
+        if is_on || privacy_on || [[ "$(fingerprint_level)" != off ]]; then rewrite >/dev/null; fi
         ;;
     privacy)
         need_root "$@"

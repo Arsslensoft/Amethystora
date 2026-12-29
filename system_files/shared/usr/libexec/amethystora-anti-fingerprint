@@ -34,7 +34,9 @@ ALLOWED="${ROOT}/etc/amethystora/anti-fingerprint-allow.txt"
 BLOCKED="${ROOT}/etc/amethystora/anti-fingerprint-block.txt"
 PAUSED="${ROOT}/run/amethystora-dns-block/paused"
 UNIT=amethystora-dns-block.service
+LINK_NAME=amethyst-af0
 RESUME=amethystora-dns-block-resume.timer
+LOCK="${ROOT}/run/amethystora-anti-fingerprint.lock"
 NAME='^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'
 
 usage() {
@@ -48,6 +50,17 @@ as_root() { [[ "${EUID}" -eq 0 ]] || exec sudo /usr/libexec/amethystora-anti-fin
 running() { [[ -z "${ROOT}" && -d /run/systemd/system ]]; }
 building() { [[ -z "${ROOT}" ]] && ! running; }
 sealed() { [[ -e /usr/share/amethystora/sealed ]]; }
+
+# One change at a time, a level's (amethystora-hardening set) or one of these: two at once would each write the record or the list
+# they read before the other did. This run ends here, and the change is made by another under the lock, which nothing it starts keeps
+one_at_a_time() {
+    [[ -z "${AMETHYSTORA_ANTI_FINGERPRINT_LOCKED:-}" ]] && ! building || return 0
+    mkdir -p "${LOCK%/*}"
+    AMETHYSTORA_ANTI_FINGERPRINT_LOCKED=1 flock -o -w 120 -E 75 "${LOCK}" "${BASH}" "$0" "$@"
+    local code=$?
+    [[ "${code}" -ne 75 ]] || echo "Another change of anti-fingerprinting is still running." >&2
+    exit "${code}"
+}
 
 # --- What each level changes, and back -------------------------------------------------------------------------
 
@@ -112,16 +125,21 @@ write_record() {
 }
 
 # Undoes the record's lines from the last back to number FROM (of LEVEL alone, where one is named): each setting that still reads
-# what it was given goes back to what it was, and one that does not is a person's by now. A line that could not be undone is kept
+# what it was given goes back to what it was, and one that does not is a person's by now. A line that could not be undone is kept,
+# and what was put back is in UNDONE
+declare -a UNDONE=()
 undo() {
     local from="$1" only="${2:-}" i level setting previous given failed=0
     for ((i = ${#RECORD[@]} - 1; i >= from; i--)); do
         read -r level setting previous given <<<"${RECORD[i]}"
         [[ -z "${only}" || "${level}" == "${only}" ]] || continue
-        if [[ "$(get "${setting}")" == "${given}" ]] && ! put "${setting}" "${previous}"; then
-            echo "${setting} could not be put back to ${previous}." >&2
-            failed=1
-            continue
+        if [[ "$(get "${setting}")" == "${given}" ]]; then
+            if ! put "${setting}" "${previous}"; then
+                echo "${setting} could not be put back to ${previous}." >&2
+                failed=1
+                continue
+            fi
+            UNDONE+=("${setting} ${given}")
         fi
         unset "RECORD[i]"
     done
@@ -141,6 +159,8 @@ raise() {
     local level="$1" setting value now
     while read -r setting value <&3; do
         now="$(get "${setting}")"
+        # Not known what it was, it could not be put back
+        [[ -n "${now}" ]] || { echo "What ${setting} is could not be read." >&2; return 1; }
         [[ "${now}" != "${value}" ]] || continue
         if ! recorded "${level}" "${setting}"; then
             RECORD+=("${level} ${setting} ${now} ${value}")
@@ -169,22 +189,33 @@ stop_blocker() {
 }
 
 apply() {
-    local level="$1" before was_active=no failed=0
+    local level="$1" before runs=no failed=0 i setting given
+    local -a had=() lowered=() kept=()
     read_record
-    before="${#RECORD[@]}"
+    had=("${RECORD[@]}")
     if [[ "${level}" == off ]]; then
         stop_blocker
         undo 0 || failed=1
         return "${failed}"
     fi
-    running && systemctl is-active --quiet "${UNIT}" && was_active=yes
+    running && systemctl is-active --quiet "${UNIT}" && runs=yes
+    # A pause that lasts is not this change's to end
+    [[ ! -e "${PAUSED}" ]] || runs=yes
     # A line that cannot be undone is said, and kept for off
     [[ "${level}" == strict ]] || undo 0 strict
+    lowered=("${UNDONE[@]}")
     before="${#RECORD[@]}"
     if raise standard && { [[ "${level}" != strict ]] || raise strict; } && start_blocker; then return 0; fi
-    # What was done in this run is undone, and only that
+    # What was done in this run is undone, and only that: what it raised goes back, and what it lowered from strict is strict again
     undo "${before}"
-    [[ "${was_active}" == yes ]] || stop_blocker
+    kept=("${RECORD[@]:before}")
+    for ((i = ${#lowered[@]} - 1; i >= 0; i--)); do
+        read -r setting given <<<"${lowered[i]}"
+        put "${setting}" "${given}" || echo "${setting} could not be put back to ${given}." >&2
+    done
+    RECORD=("${had[@]}" "${kept[@]}")
+    write_record
+    [[ "${runs}" == yes ]] || stop_blocker
     return 1
 }
 
@@ -197,14 +228,20 @@ valid_name() {
     echo "${name}"
 }
 
-own() { grep -E "${NAME}" "$1" 2>/dev/null || true; }
+# The names of a list a person may have written by hand, read as amethystora-dns-block-link reads them
+own() {
+    tr -d '\r' 2>/dev/null <"$1" | tr '[:upper:]' '[:lower:]' |
+        sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/\.$//' | grep -E "${NAME}" || true
+}
 # Whether FILE has NAME, read whole: grep -q would leave own writing to nobody, which pipefail counts as a failure
 owns() { grep -qxF -- "$2" <<<"$(own "$1")"; }
 
-# Writes FILE without NAME, and with it at the end where ADD is yes
+# Writes FILE without NAME, however it is written there, and with it at the end where ADD is yes. Every other line stays as it is
 keep() {
     local file="$1" name="$2" add="$3" lines
-    lines="$(own "${file}" | grep -vxF -- "${name}")"
+    lines="$([[ ! -f "${file}" ]] || awk -v name="${name}" '
+        { is = tolower($0); sub(/#.*/, "", is); gsub(/^[[:space:]]+|[[:space:]]+$/, "", is); sub(/\.$/, "", is) }
+        is != name' "${file}")"
     [[ "${add}" != yes ]] || lines+="${lines:+$'\n'}${name}"
     if [[ -z "${lines}" ]]; then rm -f "${file}"; return; fi
     mkdir -p "${file%/*}"
@@ -247,7 +284,8 @@ blocker() {
     if ! "${HARDENING}" is-on anti-fingerprint; then echo off
     elif [[ ! -x "${RESPONDER}" ]]; then echo missing
     elif paused; then echo paused
-    elif running && ! systemctl is-active --quiet "${UNIT}"; then echo failed
+    # The link is what sends the names there: without it, a service that runs blocks nothing
+    elif running && ! { systemctl is-active --quiet "${UNIT}" && [[ -e "/sys/class/net/${LINK_NAME}" ]]; }; then echo failed
     else echo on; fi
 }
 
@@ -299,6 +337,7 @@ case "${1:-}" in
         [[ $# -eq 2 ]] || usage
         name="$(valid_name "$2")" || exit
         as_root "$@"
+        one_at_a_time "$@"
         if whose="$(covering "${name}")" && [[ "${whose}" != "${name}" ]] && ! owns "${BLOCKED}" "${name}"; then
             echo "${whose} is what is blocked, with everything under it: allow that name instead." >&2
             exit 1
@@ -310,6 +349,7 @@ case "${1:-}" in
         [[ $# -eq 2 ]] || usage
         name="$(valid_name "$2")" || exit
         as_root "$@"
+        one_at_a_time "$@"
         if whose="$(under_allowed "${name}")" && [[ "${whose}" != "${name}" ]]; then
             echo "${whose} is allowed, with everything under it: ame security anti-fingerprint reset ${whose} first." >&2
             exit 1
@@ -321,12 +361,14 @@ case "${1:-}" in
         [[ $# -eq 2 ]] || usage
         name="$(valid_name "$2")" || exit
         as_root "$@"
+        one_at_a_time "$@"
         keep "${ALLOWED}" "${name}" no && keep "${BLOCKED}" "${name}" no && reload || exit 1
         echo "${name} is as the image has it."
         ;;
     pause)
         [[ $# -eq 1 ]] || usage
         as_root "$@"
+        one_at_a_time "$@"
         "${HARDENING}" is-on anti-fingerprint || { echo "Anti-fingerprinting is off: there is nothing to pause." >&2; exit 1; }
         mkdir -p "${PAUSED%/*}" && : >"${PAUSED}" || exit 1
         if running; then
@@ -339,6 +381,7 @@ case "${1:-}" in
     resume)
         [[ $# -eq 1 ]] || usage
         as_root "$@"
+        one_at_a_time "$@"
         rm -f "${PAUSED}"
         if running; then systemctl stop "${RESUME}" 2>/dev/null; fi
         "${HARDENING}" is-on anti-fingerprint || exit 0
