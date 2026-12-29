@@ -1,6 +1,6 @@
 [Unit]
 Description=Anti-fingerprinting's files, as this image has them
-Documentation=file:///usr/share/amethystora/manual/security-switches.md
+Documentation=file:///usr/share/amethystora/manual/anti-fingerprinting.md
 # Enabled in every image, and skipped before any process is started where no stricter switch was ever turned on
 ConditionPathExists=/etc/amethystora/hardening-on
 After=local-fs.target

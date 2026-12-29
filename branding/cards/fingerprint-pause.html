@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A pause: the gate lifts, a developer's own events go through while ten minutes run down, and it closes by itself */
+.art { --loop: 5.2s; --poster: 0.4; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.gate { animation-name: gate; }
+@keyframes gate { 0%, 12% { transform: translateY(0px); } 20%, 72% { transform: translateY(-31px); } 80%, 100% { transform: translateY(0px); } }
+.left { animation-name: left; stroke-dasharray: 81.700; animation-timing-function: linear; }
+@keyframes left { 0%, 19% { stroke-dashoffset: 0; opacity: 0; } 20% { stroke-dashoffset: 0; opacity: 1; } 72% { stroke-dashoffset: 81.700; opacity: 1; } 73%, 100% { stroke-dashoffset: 81.700; opacity: 0; } }
+.run { animation-name: run; }
+@keyframes run { 0%, 14% { opacity: 0.4; } 20%, 72% { opacity: 1; } 80%, 100% { opacity: 0.4; } }
+.e1 { animation-name: e1; }
+@keyframes e1 { 0%, 22% { transform: translate(0px, 0px); opacity: 0; } 26% { transform: translate(5px, 0px); opacity: 1; } 42% { transform: translate(74px, 0px); opacity: 1; } 46%, 100% { transform: translate(78px, 0px); opacity: 0; } }
+.e2 { animation-name: e2; }
+@keyframes e2 { 0%, 38% { transform: translate(0px, 0px); opacity: 0; } 42% { transform: translate(5px, 0px); opacity: 1; } 58% { transform: translate(74px, 0px); opacity: 1; } 62%, 100% { transform: translate(78px, 0px); opacity: 0; } }
+.e3 { animation-name: e3; }
+@keyframes e3 { 0%, 78% { transform: translate(0px, 0px); opacity: 0; } 82% { transform: translate(5px, 0px); opacity: 1; } 89% { transform: translate(27px, 0px); opacity: 1; } 94% { transform: translate(20px, 0px); opacity: 1; } 99%, 100% { transform: translate(18px, 0px); opacity: 0; } }
+.got { animation-name: got; }
+@keyframes got { 0%, 42% { opacity: 0; } 47%, 88% { opacity: 1; } 95%, 100% { opacity: 0; } }
+.got2 { animation-name: got2; }
+@keyframes got2 { 0%, 58% { opacity: 0; } 63%, 88% { opacity: 1; } 95%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g class="run"><circle cx="25" cy="27" r="13" fill="#2b2140" stroke="rgba(239,228,255,.25)" stroke-width="3"/><path d="M21.500 22.500V31.500M28.500 22.500V31.500" fill="none" stroke="#efe4ff" stroke-width="3" stroke-linecap="round"/></g>
+  <g transform="rotate(-90 25 27)"><circle class="left" cx="25" cy="27" r="13" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linecap="butt"/></g>
+  <path d="M46 76H104" fill="none" stroke="rgba(239,228,255,.3)" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 5"/>
+  <rect x="7" y="58" width="36" height="36" rx="6" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/>
+  <path d="M19 69L13 76L19 83M31 69L37 76L31 83M27 67L23 85" fill="none" stroke="#6fd3e0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="112" y="56" width="30" height="40" rx="4" fill="#4a3d66" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <path d="M118 66H136M118 76H136M118 86H136" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="4" stroke-linecap="round"/>
+  <g class="got"><path d="M118 66H136" fill="none" stroke="#7fd99a" stroke-width="4" stroke-linecap="round"/></g>
+  <g class="got2"><path d="M118 76H136" fill="none" stroke="#7fd99a" stroke-width="4" stroke-linecap="round"/></g>
+  <g class="e1"><circle cx="38" cy="76" r="5" fill="#6fd3e0"/></g>
+  <g class="e2"><circle cx="38" cy="76" r="5" fill="#6fd3e0"/></g>
+  <g class="e3"><circle cx="38" cy="76" r="5" fill="#ff6b81"/></g>
+  <path d="M75 14V20M75 100V104" fill="none" stroke="rgba(179,125,249,.4)" stroke-width="3" stroke-linecap="round"/>
+  <g class="gate"><rect x="71" y="57" width="8" height="38" rx="4" fill="#b37df9"/></g>
+  </svg>
+</div>
+</body>
+</html>

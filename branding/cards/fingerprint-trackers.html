@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Known trackers: the page's own request reaches its site and comes back, the one to the tracker leads nowhere */
+.art { --loop: 4.4s; --poster: 0.52; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.go { animation-name: go; }
+@keyframes go { 0%, 4% { transform: translate(0px, 0px); opacity: 0; } 8% { transform: translate(4px, -2px); opacity: 1; } 26% { transform: translate(58px, -20px); opacity: 1; } 30% { transform: translate(62px, -21px); opacity: 0; } 32% { transform: translate(62px, -21px); opacity: 1; } 50% { transform: translate(4px, -2px); opacity: 1; } 55%, 100% { transform: translate(0px, 0px); opacity: 0; } }
+.page { animation-name: page; }
+@keyframes page { 0%, 50% { opacity: 0; } 58%, 92% { opacity: 1; } 98%, 100% { opacity: 0; } }
+.site { animation-name: site; }
+@keyframes site { 0%, 25% { opacity: 0; } 29%, 34% { opacity: 1; } 42%, 100% { opacity: 0; } }
+.tr { animation-name: tr; }
+@keyframes tr { 0%, 12% { transform: translate(0px, 0px); opacity: 0; } 16% { transform: translate(3px, 1px); opacity: 1; } 32% { transform: translate(30px, 11px); opacity: 1; } 38% { transform: translate(24px, 9px); opacity: 1; } 46%, 100% { transform: translate(24px, 22px); opacity: 0; } }
+.wall { animation-name: wall; }
+@keyframes wall { 0%, 28% { transform: none; } 33% { transform: scale(1.25); } 41%, 100% { transform: none; } }
+.x { animation-name: x; }
+@keyframes x { 0%, 32% { opacity: 0; transform: scale(0.5); } 39%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: none; } }
+.eye { animation-name: eye; }
+@keyframes eye { 0%, 36% { opacity: 1; } 48%, 92% { opacity: 0.35; } 100% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <path d="M60 50L112 31" fill="none" stroke="#7fd99a" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 5"/>
+  <path d="M60 62L84 71" fill="none" stroke="#ff6b81" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 5"/>
+  <path d="M102 78L112 82" fill="none" stroke="rgba(255,107,129,.35)" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 5"/>
+  <rect x="7" y="24" width="50" height="62" rx="7" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/>
+  <rect x="7" y="24" width="50" height="13" rx="7" fill="rgba(255,255,255,.12)"/>
+  <circle cx="14" cy="30.500" r="2" fill="#ff6b81"/><circle cx="20.500" cy="30.500" r="2" fill="#e8c06a"/><circle cx="27" cy="30.500" r="2" fill="#7fd99a"/>
+  <rect x="14" y="44" width="36" height="16" rx="3" fill="rgba(239,228,255,.12)"/><rect x="14" y="66" width="36" height="4" rx="2" fill="rgba(239,228,255,.16)"/><rect x="14" y="74" width="24" height="4" rx="2" fill="rgba(239,228,255,.16)"/>
+  <g class="page"><rect x="14" y="44" width="36" height="16" rx="3" fill="#7fd99a"/><path d="M18 57L26 49L32 55L36 51.500L45 57Z" fill="#1a1226" opacity=".55"/><rect x="14" y="66" width="36" height="4" rx="2" fill="rgba(239,228,255,.7)"/><rect x="14" y="74" width="24" height="4" rx="2" fill="rgba(239,228,255,.7)"/></g>
+  <g transform="translate(127 27)"><circle cx="0" cy="0" r="13" fill="none" stroke="#7fd99a" stroke-width="2.4"/><path d="M-13 0H13M0 -13C-7.500 -5.500 -7.500 5.500 0 13M0 -13C7.500 -5.500 7.500 5.500 0 13" fill="none" stroke="#7fd99a" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="site"><circle cx="127" cy="27" r="17" fill="none" stroke="#7fd99a" stroke-width="2.6"/></g>
+  <g class="eye"><g transform="translate(128 87)"><path d="M-14 0C-8 -10 8 -10 14 0C8 10 -8 10 -14 0Z" fill="none" stroke="#ff6b81" stroke-width="2.6" stroke-linejoin="round"/><circle cx="0" cy="0" r="4.2" fill="#ff6b81"/></g></g>
+  <g class="wall"><rect x="90" y="58" width="7" height="34" rx="3.5" fill="#b37df9"/></g>
+  <g class="go"><circle cx="54" cy="52" r="4.6" fill="#7fd99a"/></g>
+  <g class="tr"><circle cx="54" cy="60" r="4.6" fill="#ff6b81"/></g>
+  <g class="x"><g transform="translate(93.500 75) scale(1.2)"><circle cx="0" cy="0" r="8" fill="#ff6b81"/><path d="M-3 -3L3 3M3 -3L-3 3" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>
