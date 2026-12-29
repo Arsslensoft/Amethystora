@@ -1,6 +1,6 @@
 [Unit]
 Description=Answer that known trackers' names do not exist
-Documentation=file:///usr/share/amethystora/manual/network-security.md
+Documentation=file:///usr/share/amethystora/manual/anti-fingerprinting.md
 # Enabled in every image and skipped while ame security anti-fingerprint is off: before anything is started where no stricter switch was
 # ever turned on, and by the ExecCondition below where another one was
 ConditionPathExists=/etc/amethystora/hardening-on

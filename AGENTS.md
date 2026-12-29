@@ -1182,7 +1182,7 @@ zone by default, the networks named home keeping theirs), `network-daemons`, `bl
 it costs before it is turned on; the report's `stricter` check names the ones that are on, and the watcher
 says when one is turned off any other way. `ame security lockdown strict` is lockdown's own third level.
 
-**Anti-fingerprinting** (`ame security anti-fingerprint standard|strict`, off as shipped) is one of those switches with a helper beside
+**Anti-fingerprinting** (`ame security anti-fingerprint standard|strict`, off as shipped; manual page `anti-fingerprinting.md`) is one of those switches with a helper beside
 it. `amethystora-hardening` owns the switch, its level and its files (tools' opt-out variables, strict's locked location, and a part of
 `/etc/flatpak/overrides/global`, which `flatpak_global` composes for this switch and `app-sandbox` alike: never write that file anywhere
 else); it records the level first, since what is written follows it. `amethystora-anti-fingerprint` holds what is not a file of its own:
