@@ -158,7 +158,6 @@ unit 'PartOf=systemd-resolved.service'
 unit 'ExecStopPost=+/usr/libexec/amethystora-dns-block-link down'
 unit 'DynamicUser=yes'
 unit 'IPAddressDeny=any'
-systemctl is-enabled --quiet amethystora-dns-block.service || fail "the blocker is not enabled, so the switch would last until the next start"
 [[ "$(systemctl is-enabled amethystora-dns-block-resume.timer)" != enabled ]] || fail "the end of a pause is enabled at every start"
 grep -qx managed=0 <<<"$(NetworkManager --print-config 2>/dev/null | grep -A3 '^\[device-amethystora-dns-block\]')" || fail "NetworkManager would manage the link"
 

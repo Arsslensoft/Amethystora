@@ -6099,6 +6099,8 @@ bash /ctx/build_files/shared/test-anti-fingerprint.sh
 bash /ctx/build_files/shared/test-dns-block.sh
 # The responder is in the image whenever the apps layer that image-versions.yml pins has its source
 [[ ! -d /ctx/apps/dns-block ]] || test -x /usr/libexec/amethystora-dns-block
+# Enabled, or a level would last until the next start only
+systemctl is-enabled --quiet amethystora-dns-block.service
 bash /ctx/build_files/shared/test-locked-poweroff.sh
 # Its checks are the report's: the watcher runs the report rather than keeping checks of its own
 grep -q "/usr/libexec/amethystora-security-status --json" /usr/libexec/amethystora-security-watch
