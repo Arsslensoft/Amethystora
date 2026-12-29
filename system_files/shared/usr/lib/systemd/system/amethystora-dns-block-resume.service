@@ -1,0 +1,7 @@
+[Unit]
+Description=End a pause of the tracker blocker
+Documentation=file:///usr/share/amethystora/manual/network-security.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/amethystora-anti-fingerprint resume

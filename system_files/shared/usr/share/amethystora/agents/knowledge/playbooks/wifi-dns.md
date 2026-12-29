@@ -43,7 +43,10 @@ Then:
 6. **The clock.** With `ame security time` on, a network that blocks NTS (port 4460) leaves the clock
    unsynced; far enough off, every secure site fails with certificate errors. Tell: `timedatectl`.
 7. **Tailscale.** An exit node or its DNS carries the traffic: `tailscale status`.
-8. **The Wi-Fi itself.** Weak signal, power saving, or the driver and its firmware (the kernel log). No
+8. **A tracker's name, blocked.** With `ame security anti-fingerprint` on, the names in `/usr/libexec/amethystora-anti-fingerprint
+   list`, and all under them, do not exist; everything else resolves. Tell: `resolvectl query NAME` says not found, and `list` has
+   the name or one above it.
+9. **The Wi-Fi itself.** Weak signal, power saving, or the driver and its firmware (the kernel log). No
    Wi-Fi device in `nmcli device status`: no driver for the card. Began with an update: `rpm-ostree db diff`.
 
 ## Fix
@@ -60,6 +63,11 @@ Settings, or, with a yes, `nmcli connection modify NAME 802-11-wireless.cloned-m
 (`ethernet.cloned-mac-address` when wired), then reconnects. For a network that is the user's own, naming it
 home (`ame security home-networks`) does the same under `ame security mac away`, before `ame security mac
 off` (root), which is theirs.
+
+### A blocked tracker
+
+When it was wanted, as a developer's own test events are, the user runs `ame security anti-fingerprint allow NAME` or
+`ame security anti-fingerprint pause` (root), ten minutes. Never do either for them.
 
 ### Network protection
 

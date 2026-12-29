@@ -45,7 +45,9 @@ die() {
 # a running machine (a firewall daemon, Flathub's remote, the boot menu, kernel arguments) or a person
 BUILD_SAFE_ON=(kernel time network-daemons block-bluetooth block-webcam block-automount block-user-extensions
     block-xwayland flatpak-password noexec-temp no-coredumps package-cooldown brew-attestations audit-locked
-    vscodium-extensions)
+    vscodium-extensions anti-fingerprint)
+# ...of which these have levels, and the words each takes
+declare -A BUILD_LEVELS=([kernel]="strict" [package-cooldown]="on strict" [anti-fingerprint]="standard strict")
 BUILD_SAFE_OFF=(countme connectivity-check firmware-metadata)
 
 # GNOME's settings an image may set: each name's schema, key, GVariant type and what a value has to be. A name in
@@ -185,21 +187,23 @@ fi
 
 declare -a HARDENING=()
 if [[ -f "${DIR}/hardening" ]]; then
+    LAST=() on=()
+    for name in "${BUILD_SAFE_ON[@]}"; do on+=("${name}${BUILD_LEVELS[${name}]:+ ${BUILD_LEVELS[${name}]/ /|}}"); done
     while read -r name value rest; do
         if [[ -n "${rest}" ]]; then
             problems+=("hardening: ${name} ${value} ${rest} is one name and its value")
-        elif [[ "${value}" == on ]] && in_list "${name}" "${BUILD_SAFE_ON[@]}" && [[ "${name}" != kernel ]]; then
-            HARDENING+=("${name} on")
-        elif [[ "${value}" == strict ]] && in_list "${name}" kernel package-cooldown; then
-            HARDENING+=("${name} strict")
+        elif [[ -n "${value}" ]] && in_list "${name}" "${BUILD_SAFE_ON[@]}" && [[ " ${BUILD_LEVELS[${name}]:-on} " == *" ${value} "* ]]; then
+            # Last, since it changes other switches and keeps what each was, which the lines before it decide
+            if [[ "${name}" == anti-fingerprint ]]; then LAST+=("${name} ${value}"); else HARDENING+=("${name} ${value}"); fi
         elif [[ "${value}" == off ]] && in_list "${name}" "${BUILD_SAFE_OFF[@]}"; then
             HARDENING+=("${name} off")
         else
-            problems+=("hardening: ${name} ${value} is not one a build can set (on: ${BUILD_SAFE_ON[*]/kernel/kernel strict}; off: ${BUILD_SAFE_OFF[*]})")
+            problems+=("hardening: ${name} ${value} is not one a build can set (on: ${on[*]}; off: ${BUILD_SAFE_OFF[*]})")
         fi
         [[ "${name}" != vscodium-extensions || -x "${ROOT}/usr/bin/codium" ]] ||
             problems+=("hardening: vscodium-extensions is for the developer images, which carry VSCodium")
     done < <(lines "${DIR}/hardening")
+    HARDENING+=("${LAST[@]}")
 fi
 
 DESKTOP=""
@@ -463,7 +467,8 @@ done
 
 for line in "${HARDENING[@]}"; do
     # shellcheck disable=SC2086
-    /usr/libexec/amethystora-hardening set ${line} >/dev/null 2>&1
+    /usr/libexec/amethystora-hardening set ${line} >/dev/null 2>&1 || [[ "${line}" != anti-fingerprint* ]] ||
+        die "Anti-fingerprinting could not be turned on whole."
     # shellcheck disable=SC2086
     set -- ${line}
     if [[ "$2" == off ]]; then

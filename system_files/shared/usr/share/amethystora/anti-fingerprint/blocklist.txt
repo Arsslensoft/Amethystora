@@ -1,0 +1,83 @@
+# What `ame security anti-fingerprint` blocks: each name and every name under it does not exist while the switch is on.
+#
+# A name is here only when its owner documents, or its owner's own client shows, that it does nothing but receive usage data, errors
+# or visits. A site, a dashboard, an API that answers, a script or a feature flag service is never here, so that people who use these
+# products keep them: ingest.sentry.io and never sentry.io. Above each name: whose it is, and the page that says what it receives.
+# `ame security anti-fingerprint allow NAME` lets one through on one machine, and `block NAME` adds one.
+
+# Sentry: https://docs.sentry.io/security-legal-pii/security/ip-ranges/
+ingest.sentry.io
+
+# Sentry: https://raw.githubusercontent.com/getsentry/sentry-docs/master/docs/platforms/rust/common/configuration/options.mdx
+ingest.us.sentry.io
+
+# Sentry: https://docs.sentry.io/security-legal-pii/security/ip-ranges/
+ingest.de.sentry.io
+
+# Datadog: https://raw.githubusercontent.com/DataDog/documentation/master/hugo/content/en/real_user_monitoring/setup/_index.md
+browser-intake-datadoghq.com
+browser-intake-datadoghq.eu
+
+# Segment: https://www.twilio.com/docs/segment/connections/sources/catalog/libraries/server/http-api
+api.segment.io
+
+# Segment: https://www.twilio.com/docs/segment/guides/regional-segment
+events.eu1.segmentapis.com
+
+# Amplitude: https://amplitude.com/docs/apis/analytics/http-v2
+api2.amplitude.com
+
+# LaunchDarkly: https://launchdarkly.com/docs/sdk/concepts/domain-list
+events.launchdarkly.com
+mobile.launchdarkly.com
+events.eu.launchdarkly.com
+events.launchdarkly.us
+
+# Bugsnag: https://raw.githubusercontent.com/bugsnag/bugsnag-js/next/packages/core/config.js
+notify.bugsnag.com
+sessions.bugsnag.com
+
+# Bugsnag: https://raw.githubusercontent.com/bugsnag/bugsnag-js/next/packages/core/test/endpoints.test.ts
+notify.bugsnag.smartbear.com
+sessions.bugsnag.smartbear.com
+
+# Google Analytics: https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference
+region1.google-analytics.com
+
+# New Relic: https://docs.newrelic.com/docs/new-relic-solutions/get-started/networks/
+bam.nr-data.net
+bam-cell.nr-data.net
+bam.eu01.nr-data.net
+bam.jp.nr-data.net
+
+# Microsoft: https://raw.githubusercontent.com/microsoft/vscode/main/src/vs/platform/telemetry/common/1dsAppender.ts
+mobile.events.data.microsoft.com
+
+# Microsoft: https://learn.microsoft.com/en-us/visualstudio/install/install-and-use-visual-studio-behind-a-firewall-or-proxy-server
+vortex.data.microsoft.com
+
+# Microsoft: https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/azure-monitor-network-access
+dc.services.visualstudio.com
+
+# Mozilla: https://mozilla.github.io/glean/book/reference/general/initializing.html
+incoming.telemetry.mozilla.org
+
+# Heap: https://developers.heap.io/docs/web
+c.us.heap-api.com
+c.eu.heap-api.com
+
+# GitHub: https://docs.github.com/en/copilot/reference/copilot-allowlist-reference
+copilot-telemetry.githubusercontent.com
+collector.github.com
+
+# Vercel: https://raw.githubusercontent.com/vercel/next.js/canary/packages/next/src/telemetry/post-telemetry-payload.ts
+telemetry.nextjs.org
+
+# Vercel: https://raw.githubusercontent.com/vercel/turborepo/main/packages/turbo-telemetry/src/init.ts
+telemetry.vercel.com
+
+# Nuxt: https://raw.githubusercontent.com/nuxt/telemetry/main/src/module.ts
+telemetry.nuxt.com
+
+# Astro: https://raw.githubusercontent.com/withastro/astro/main/packages/telemetry/src/post.ts
+telemetry.astro.build

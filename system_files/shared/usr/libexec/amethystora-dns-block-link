@@ -1,0 +1,102 @@
+#!/usr/bin/bash
+# The tracker blocker's link (ame security anti-fingerprint). systemd-resolved sends a name to the link whose routing domain
+# matches it with the most labels: a dummy link carries the blocked suffixes and names amethystora-dns-block as its server, which
+# answers that they do not exist. Every other name goes where it went. No name is looked up elsewhere for it, and nothing is
+# written in /etc: take the link away and names go their usual way.
+#
+#   amethystora-dns-block-link effective-domains   what is blocked: the image's list and this machine's, less what it allows
+#   amethystora-dns-block-link up                  as root: write the list and make the link
+#   amethystora-dns-block-link write-domains       as root: write the list again, which the responder reads before its next answer
+#   amethystora-dns-block-link apply-domains       as root: hand the link's server and domains to systemd-resolved
+#   amethystora-dns-block-link down                as root: take the link away
+#
+# amethystora-dns-block.service runs all of it, in that order: the domains reach systemd-resolved only once the responder
+# listens (Type=notify), and after a reload only once the responder has the new list.
+
+set -euo pipefail
+
+# AMETHYSTORA_DNS_BLOCK_ROOT is for the tests in build_files/shared, which read a stand-in / and stand-ins of ip and resolvectl
+ROOT="${AMETHYSTORA_DNS_BLOCK_ROOT:-}"
+SHIPPED="${AMETHYSTORA_DNS_BLOCK_LIST:-/usr/share/amethystora/anti-fingerprint/blocklist.txt}"
+ALLOWED="${ROOT}/etc/amethystora/anti-fingerprint-allow.txt"
+BLOCKED="${ROOT}/etc/amethystora/anti-fingerprint-block.txt"
+DOMAINS="${ROOT}/run/amethystora-dns-block/domains"
+LINK=amethyst-af0
+# An address of the link-local range (RFC 3927), which no router passes on
+ADDRESS=169.254.254.55
+# Two labels at least, each of letters, digits, - and _, and not a number at the end, as an address has. No option, no glob
+NAME='^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'
+
+# The names of the files, one a line, in lower case and without the root's dot; what is no name is left out
+names() {
+    cat -- "$@" 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]' |
+        sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/\.$//' | grep -E "${NAME}" || true
+}
+
+# Whoever allows a name means what is under it as well
+effective() {
+    # By the file's name and not NR == FNR, which holds for the second file too when the first is empty
+    awk 'FILENAME == ARGV[1] { allowed[$0]; next }
+        { rest = $0
+          while (!(rest in allowed) && (dot = index(rest, "."))) rest = substr(rest, dot + 1)
+          if (!(rest in allowed)) print }' <(names "${ALLOWED}") <(names "${SHIPPED}" "${BLOCKED}") | LC_ALL=C sort -u
+}
+
+# Beside the file and renamed over it, so that the responder never reads half a list
+write_domains() {
+    local new
+    mkdir -p "${DOMAINS%/*}"
+    chmod 0755 "${DOMAINS%/*}"
+    new="$(mktemp "${DOMAINS%/*}/.domains.XXXXXX")"
+    if ! effective >"${new}" || ! chmod 0644 "${new}" || ! mv -f "${new}" "${DOMAINS}"; then
+        rm -f "${new}"
+        return 1
+    fi
+}
+
+down() {
+    [[ -z "$(ip -o link show dev "${LINK}" 2>/dev/null)" ]] || ip link delete dev "${LINK}"
+}
+
+need_root() { [[ "${EUID}" -eq 0 ]] || { echo "${0##*/}: this needs root" >&2; exit 77; }; }
+
+case "${1:-}" in
+    effective-domains) effective ;;
+    write-domains)
+        need_root
+        write_domains
+        ;;
+    up)
+        need_root
+        write_domains
+        # One left by a service that was killed goes first, with what systemd-resolved kept for it
+        down
+        ip link add dev "${LINK}" type dummy
+        # Global in scope: systemd-resolved asks no server of a link that has only link-local addresses
+        ip address add "${ADDRESS}/32" dev "${LINK}" scope global
+        # No IPv6 address of its own either: nothing is ever sent through it
+        ip link set dev "${LINK}" addrgenmode none up
+        ;;
+    apply-domains)
+        need_root
+        mapfile -t domains < <(names "${DOMAINS}")
+        resolvectl dns "${LINK}" "${ADDRESS}"
+        # Never the way for a name it does not carry
+        resolvectl default-route "${LINK}" no
+        # The responder speaks neither: without these the link takes the whole machine's, which ame security dns sets
+        resolvectl dnsovertls "${LINK}" no
+        resolvectl dnssec "${LINK}" no
+        resolvectl llmnr "${LINK}" no
+        resolvectl mdns "${LINK}" no
+        # Last, since they are what sends names here. An empty word clears the list
+        if ((${#domains[@]})); then resolvectl domain "${LINK}" "${domains[@]/#/\~}"; else resolvectl domain "${LINK}" ""; fi
+        ;;
+    down)
+        need_root
+        down
+        ;;
+    *)
+        echo "usage: ${0##*/} effective-domains|up|write-domains|apply-domains|down" >&2
+        exit 64
+        ;;
+esac

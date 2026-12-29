@@ -233,6 +233,10 @@ systemctl disable suricata.service
 systemctl enable amethystora-dns-names.service
 # Encrypted DNS's keeping of a network's search domains from taking names back; it runs only while that is on
 systemctl enable amethystora-dns-domains.service
+# The tracker blocker of ame security anti-fingerprint, the same way: skipped, with no process started, until a stricter switch is on
+systemctl enable amethystora-dns-block.service
+# ...and its files brought up to the image after an update, the same way
+systemctl enable amethystora-anti-fingerprint.service
 # YARA rules for the virus scanner, daily, skipped while every YARA_* switch is off
 systemctl enable amethystora-yara.timer
 # Installed apps and the system's files checked against their updates, daily and after each change to the

@@ -1,0 +1,17 @@
+[Unit]
+Description=Anti-fingerprinting's files, as this image has them
+Documentation=file:///usr/share/amethystora/manual/security-switches.md
+# Enabled in every image, and skipped before any process is started where no stricter switch was ever turned on
+ConditionPathExists=/etc/amethystora/hardening-on
+After=local-fs.target
+# The watcher compares the same files with what this image would write
+Before=amethystora-security-watch.service
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/libexec/amethystora-hardening is-on anti-fingerprint
+# Only what an update changed, and never what a person made of one of them
+ExecStart=/usr/libexec/amethystora-hardening refresh
+
+[Install]
+WantedBy=multi-user.target

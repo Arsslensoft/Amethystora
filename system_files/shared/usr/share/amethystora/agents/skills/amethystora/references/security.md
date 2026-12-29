@@ -35,7 +35,7 @@ its value) and `state network` (the network's protections, findings, and what co
   `lockout`, `app-sandbox`, `ame security ssh-settings` and `ame security signed-updates` (`/usr/libexec/amethystora-hardening
   status`). Stricter ones are off until asked for: `ame security location`, `ame security remote-screen`,
   `ame security flatpak-password`, `ame security no-coredumps`, `ame security package-cooldown`,
-  `ame security locked-poweroff`, `ame security guest-login`, `ame security vscodium-extensions`; `ame security
+  `ame security anti-fingerprint`, `ame security locked-poweroff`, `ame security guest-login`, `ame security vscodium-extensions`; `ame security
   backup-store` keeps backups that this computer cannot delete. `ame security profile off` and `ame security profile default` do all the detection ones, and
   `light`, `balanced` and `thorough` set what looks for new threats. Three switches send something away
   (`OSPREY`, `TRIAGE`, `REPUTATION`): never turn those on for the user, and no profile does. When the user asks for
@@ -128,6 +128,10 @@ What each is for, and how it is turned on. All are off as shipped unless said.
   `ame security dns pause` (ten minutes; `/usr/libexec/amethystora-dns status` and `name` say what is set). **A
   different address on each network** (`ame security mac`, `away` leaves out networks named home): a network that
   registers devices then refuses the machine.
+- **Anti-fingerprinting** (`ame security anti-fingerprint standard|strict`, off until asked for): addresses, browsers, developer tools'
+  telemetry and Flatpak apps say less about the computer, and known trackers' names do not resolve. A telemetry host that is not found,
+  or a site that shows UTC, may be this: `/usr/libexec/amethystora-anti-fingerprint status --json` says. `allow`, `pause` and
+  `off` are the user's.
 - `ame security sends` lists everything that sends something somewhere.
 
 ## Files, downloads and code you did not write

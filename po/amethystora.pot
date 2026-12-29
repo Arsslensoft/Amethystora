@@ -1988,6 +1988,38 @@ msgstr ""
 msgid "Firefox and the other browsers do not send usage data, studies or sponsored-content pings to their makers"
 msgstr ""
 
+#: usr/libexec/amethystora-security-status
+msgid "Standard: networks, browsers, developer tools and Flatpak apps say less about this computer"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Strict: networks, browsers, developer tools and Flatpak apps say as little about this computer as they can"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Networks, browsers, developer tools and apps say less about this computer, and known trackers' names do not resolve"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Known trackers' names do not resolve."
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Trackers are not blocked until the pause ends by itself, ten minutes after it began."
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Trackers are not blocked: this image does not have the blocker yet."
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Trackers are not blocked: the blocker does not run."
+msgstr ""
+
+#: usr/libexec/amethystora-security-status usr/libexec/amethystora-hardening
+msgid "Anti-fingerprinting"
+msgstr ""
+
 #: usr/libexec/amethystora-security-status usr/libexec/amethystora-security-config
 msgid "Site checking (Osprey)"
 msgstr ""
@@ -8612,6 +8644,10 @@ msgid "A lookup of a name that looks the same as a site you have a login for in 
 msgstr ""
 
 #: usr/libexec/amethystora-hardening
+msgid "Fewer things tell this computer apart from others. Each network sees an address of its own, browsers keep fonts, screens and sensors from sites, developer tools are asked to send no usage data, Flatpak apps cannot ask for the computer's name or place, and the names of known trackers do not resolve. Strict costs more: Firefox tells sites the time is UTC, location and casting from a browser stop, calls in Chromium browsers can be worse, Flatpak apps cannot list disks or networks, and Fedora's count and the fetch of the firmware catalogue stop. An account you sign in to still knows you, and sites still see your address and the brand of your graphics card."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
 msgid "From the next restart: a kernel setting keeps its value until then."
 msgstr ""
 
@@ -8713,6 +8749,10 @@ msgstr ""
 
 #: usr/libexec/amethystora-hardening
 msgid "At once: a VPN that is up reconnects."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "Trackers at once, each network from the next time it connects, browsers and apps from their next start, and developer tools from the next login."
 msgstr ""
 
 #: usr/libexec/amethystora-phone-link-notice

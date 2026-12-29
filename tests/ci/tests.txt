@@ -89,6 +89,8 @@ integration	bash $CTX/build_files/shared/test-brand.sh
 integration	bash $CTX/build_files/shared/test-bus-callers.sh
 integration	bash $CTX/build_files/shared/test-bring-over.sh /usr/libexec/amethystora-bring-over
 integration	bash $CTX/build_files/shared/test-browser-policy.sh
+integration	bash $CTX/build_files/shared/test-anti-fingerprint.sh
+integration	bash $CTX/build_files/shared/test-dns-block.sh
 integration	bash $CTX/build_files/shared/test-camera.sh
 integration	bash $CTX/build_files/shared/test-captions.sh
 integration	bash $CTX/build_files/shared/test-changes-uninstall.sh

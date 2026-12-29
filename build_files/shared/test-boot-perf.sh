@@ -71,6 +71,11 @@ for unit in amethystora-ips amethystora-behaviour amethystora-dns-names amethyst
     grep -qxF 'ConditionFileNotEmpty=/etc/amethystora/security.conf' "${UNITS}/${unit}.service" ||
         fail "${unit}.service missing ConditionFileNotEmpty=/etc/amethystora/security.conf"
 done
+# ...and the tracker blocker, which is skipped before any process while no stricter switch was ever turned on
+for unit in amethystora-dns-block amethystora-anti-fingerprint; do
+    grep -qxF 'ConditionPathExists=/etc/amethystora/hardening-on' "${UNITS}/${unit}.service" ||
+        fail "${unit}.service starts a process at every boot, also where nothing turned it on"
+done
 grep -q '/run/amethystora-ips\.active' "${UNITS}/amethystora-ips.service" ||
     fail "amethystora-ips.service missing /run/amethystora-ips.active guard on ExecStopPost"
 
