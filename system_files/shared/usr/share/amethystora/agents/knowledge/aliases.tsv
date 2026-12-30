@@ -211,3 +211,8 @@ fingerprinting	anti-fingerprint browser privacy tracker
 tracking	anti-fingerprint tracker telemetry privacy
 trackers	anti-fingerprint tracker privacy
 telemetry	anti-fingerprint tracker privacy sends
+export passwords	safe-room vault import csv
+password manager	vault safe-room passwords
+nordpass	safe-room vault export
+bitwarden	safe-room vault export
+lastpass	safe-room vault export

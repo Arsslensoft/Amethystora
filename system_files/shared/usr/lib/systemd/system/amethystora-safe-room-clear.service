@@ -1,0 +1,32 @@
+[Unit]
+Description=Clear the memory a safe room used
+Documentation=file:///usr/share/amethystora/manual/safe-room.md
+ConditionPathExists=/usr/libexec/amethystora-safe-room-clear
+Before=sleep.target
+
+# Freed memory keeps what was in it until something else uses it. No program can read it there, but someone who copies the computer's
+# memory could: this claims what is free, which the kernel wipes as it hands it out, and gives it back. It runs after the person has
+# their desktop again, behind everything else, and ends within three seconds of the computer going to sleep.
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/amethystora-safe-room-clear
+DynamicUser=yes
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+OOMScoreAdjust=1000
+MemorySwapMax=0
+TimeoutStartSec=75
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+LimitCORE=0

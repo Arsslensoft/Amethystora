@@ -1236,6 +1236,11 @@ package-cooldown ACTION="":
 anti-fingerprint ACTION="" NAME="":
     @/usr/libexec/amethystora-hardening ask anti-fingerprint "${1:-}" ${2:+"${2}"}
 
+# A browser under an account of its own, for a file no other program should read: the export of a password manager on the way to another
+[positional-arguments]
+safe-room MANAGER="":
+    @/usr/bin/amethystora-safe-room ${1:+"${1}"}
+
 # Homebrew checking each bottle's build attestation; needs gh and a GitHub login
 [positional-arguments]
 brew-attestations ACTION="":

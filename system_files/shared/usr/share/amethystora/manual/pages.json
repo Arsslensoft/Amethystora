@@ -45,7 +45,7 @@
   },
   {
     "section": "Vault",
-    "pages": ["vault.md", "vault-items.md", "vault-certificates.md", "vault-secrets.md", "vault-sync.md"]
+    "pages": ["vault.md", "vault-items.md", "vault-certificates.md", "vault-secrets.md", "vault-sync.md", "safe-room.md"]
   },
   {
     "section": "Hardware",

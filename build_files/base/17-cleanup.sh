@@ -115,6 +115,8 @@ systemctl enable clamd@scan.socket
 systemctl enable amethystora-clamd-idle.timer
 # The Vault's service starts through its socket when something asks, and exits when no vault is open (plans/done/PLAN-vault.md)
 systemctl enable amethystora-vault.socket amethystora-vault-ssh.socket amethystora-vault-net.socket
+# The safe room: only its socket, until somebody opens one (ame security safe-room)
+systemctl enable amethystora-safe-room-service.socket
 systemctl enable dconf-update.service
 # Blocks addresses that fail to log in too often (08-hardening.sh, /etc/fail2ban/jail.d/10-amethystora.conf)
 systemctl enable fail2ban.service

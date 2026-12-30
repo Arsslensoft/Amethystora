@@ -18,7 +18,7 @@ import sys
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/")
 APPS = ["amethystora-manual", "amethystora-security", "amethystora-update", "amethystora-logs", "amethystora-notes",
         "amethystora-control", "amethystora-backups", "amethystora-phone", "amethystora-shelf",
-        "amethystora-trim", "amethystora-help", "amethystora-phone-setup"]
+        "amethystora-trim", "amethystora-help", "amethystora-phone-setup", "amethystora-safe-room"]
 # Launchers of no app of their own, with the app whose catalogs hold their words
 OTHERS = {"amethystora-private-folder": "amethystora-security", "amethystora-phone-send": "amethystora-phone",
           "amethystora-share": "amethystora-phone", "zz-amethystora-open-anything": "amethystora-control"}
@@ -27,6 +27,9 @@ LOCALIZED = re.compile(r"^(Name|GenericName|Comment|Keywords)\[")
 
 for app, owner in [(app, app) for app in APPS] + list(OTHERS.items()):
     desktop = ROOT / "usr/share/applications" / f"{app}.desktop"
+    if not desktop.exists():
+        # An app the pinned layer does not have yet (13-apps.sh)
+        continue
     catalogs = {
         catalog.stem: json.loads(catalog.read_text(encoding="utf-8"))
         for catalog in sorted((ROOT / "usr/lib" / owner / "resources/app/locale").glob("*.json"))

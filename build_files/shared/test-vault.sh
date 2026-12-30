@@ -135,6 +135,8 @@ grep -q 'ame vault' /usr/share/amethystora/agents/skills/amethystora/SKILL.md ||
 SAID="$(sed -n '/^pub mod say {/,/^}/p' "${SRC}/vault-service/src/outside.rs" | sed -n 's/^ *pub const [A-Z_]*: &str = "\(.*\)";$/\1/p' | sort)"
 LISTED="$(sed -n "s/^# N_ '\(.*\)'\$/\1/p" "${JUST}" | sort)"
 [[ -n "${SAID}" ]] || fail "no sentences read from outside.rs"
+# The safe room's comes with the apps layer that has it (13-apps.sh)
+[[ -d "${SRC}/safe-room" ]] || LISTED="$(grep -v 'your safe room read' <<<"${LISTED}")"
 [[ "${SAID}" == "${LISTED}" ]] || { diff <(echo "${SAID}") <(echo "${LISTED}") || true; fail "the service's sentences are not the # N_ lines of vault.just"; }
 
 # --- Every recipe's shared shell parses: a blank line inside `words` once broke every `ame vault` ---------------------------

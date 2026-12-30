@@ -99,6 +99,21 @@ install -Dpm0755 /apps-stage/out/docker-credential-amethystora /usr/bin/docker-c
 install -d /usr/share/amethystora/agents/knowledge/model
 install -pm0644 -t /usr/share/amethystora/agents/knowledge/model /apps-stage/out/model/*
 
+# The safe room (ame security safe-room): the service that opens one, what clears its memory afterwards, the layout its compositor loads,
+# and its window, one of the apps. Its account is made here, with a number of its own that moves nobody else's. The layer
+# image-versions.yml pins may be older than all this: the socket is then skipped and the launcher says so.
+systemd-sysusers /usr/lib/sysusers.d/amethystora-safe-room.conf
+if [[ -e /apps-stage/out/amethystora-safe-room-service ]]; then
+    install -Dpm0755 /apps-stage/out/amethystora-safe-room-service /usr/libexec/amethystora-safe-room-service
+    install -Dpm0755 /apps-stage/out/amethystora-safe-room-clear /usr/libexec/amethystora-safe-room-clear
+    install -Dpm0755 /apps-stage/out/libamethystora_safe_room.so /usr/lib64/amethystora/libamethystora_safe_room.so
+    install -d /usr/lib/amethystora-safe-room
+    ln -f "${APPS_DIR}/amethystora-apps" /usr/lib/amethystora-safe-room/amethystora-safe-room
+else
+    echo "::warning::The apps layer has no amethystora-safe-room-service yet: this image opens no safe room"
+    rm -f /usr/share/applications/amethystora-safe-room.desktop
+fi
+
 install -Dpm0644 /ctx/branding/fonts/QuicksandVariable.ttf "${APPS_DIR}/fonts/QuicksandVariable.ttf"
 install -Dpm0644 /ctx/branding/fonts/Quicksand-OFL.txt "${LICENSE_DIR}/Quicksand-OFL.txt"
 install -d "${LICENSE_DIR}/crates"
