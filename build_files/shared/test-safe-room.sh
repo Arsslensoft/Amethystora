@@ -120,7 +120,9 @@ if [[ ! -d "${CTX}/apps/safe-room" || ! -x /usr/libexec/amethystora-safe-room-se
 fi
 test -x /usr/libexec/amethystora-safe-room-clear || fail "amethystora-safe-room-clear is not installed"
 test -s /usr/lib64/amethystora/libamethystora_safe_room.so || fail "the compositor's layout is not installed"
-if ldd /usr/lib64/amethystora/libamethystora_safe_room.so | grep 'not found'; then fail "the layout's libraries are not in the image"; fi
+# Mutter's own are in a folder of its own, and are there already when it opens the layout
+PRIVATE="$(find /usr/lib64 -maxdepth 1 -type d -name 'mutter-*')"
+if LD_LIBRARY_PATH="${PRIVATE//$'\n'/:}" ldd /usr/lib64/amethystora/libamethystora_safe_room.so | grep 'not found'; then fail "the layout's libraries are not in the image"; fi
 [[ "$(/usr/lib/amethystora-safe-room/amethystora-safe-room --version)" == "amethystora-safe-room "* ]] || fail "its window does not start"
 # The packages layer has it from its own pin. Without it the panel offers no Save encrypted
 test -x /usr/bin/7z || echo "::warning::7-Zip is not in the image: a safe room cannot save a file encrypted"
