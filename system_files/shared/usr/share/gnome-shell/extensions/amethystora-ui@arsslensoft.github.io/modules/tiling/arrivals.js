@@ -10,7 +10,9 @@
 // it), a window of the focused window's app or one transient for it (Ctrl+N, a dialog), a
 // window started from the focused window (a command typed in a terminal): its process descends from the focused
 // one's, a window a rule of the person's gives the keyboard, and a prompt (a keyring, a password, an askpass:
-// isPrompt) which a person waits for. A window with a parent from another app, and a dialog, are held like any other.
+// isPrompt) which a person waits for, and a portal's dialog (what to share, a file to choose: isPortal), which opens on an
+// app's behalf in a process of its own, so nothing else here knows it for that app's: a click on Share hid the very list
+// it opened. A window with a parent from another app, a portal's too, and a dialog, are held like any other.
 // Never held either: the window of a clipboard tool (wl-copy and wl-paste: isClipboardTool), which is no window to a person.
 //
 // An activation token of Wayland (id <uuid>_TIME<n>) says nothing: every gtk_window_present() makes one, and Mutter
@@ -77,10 +79,17 @@ export function launched(sequences, startupId, appId, now, lastInput = null) {
 }
 
 // Whether a window is a prompt a person waits for (a keyring or a password asked for, an askpass), by its class and its
-// sandboxed app id: it comes forward whoever asked. A portal's dialog (a file chooser) is not: it is held like the app's own
+// sandboxed app id: it comes forward whoever asked. A portal's dialog is not: isPortal
 const PROMPTS = /^(?:gcr-prompter|gcr-viewer|org\.gnome\.keyring\.[a-z.]*|gnome-keyring[a-z-]*|pinentry[a-z0-9-]*|[a-z0-9-]*ssh-askpass[a-z0-9-]*|polkit[a-z0-9-]*|org\.freedesktop\.policykit1[a-z.0-9-]*|org\.kde\.polkit[a-z.0-9-]*|org\.gnome\.seahorse[a-z.]*)$/i;
 export function isPrompt(wmClass, appId) {
     return [wmClass, appId].some(name => !!name && PROMPTS.test(name.replace(/\.desktop$/, '')));
+}
+
+// Whether a window is a portal's dialog, by the names its backends give theirs (GNOME's and GTK's). Many apps, Chromium's
+// kind among them, do not tell the portal which window of theirs asked, so that the dialog has no parent
+const PORTALS = /^(?:xdg-desktop-portal-(?:gnome|gtk)|org\.freedesktop\.impl\.portal\.desktop\.(?:gnome|gtk))$/i;
+export function isPortal(wmClass, appId) {
+    return [wmClass, appId].some(name => !!name && PORTALS.test(name.replace(/\.desktop$/, '')));
 }
 
 // Whether a window is wl-clipboard's: a see-through pixel that wl-copy and wl-paste open for a moment, since Mutter lets
@@ -299,7 +308,11 @@ export class Arrivals {
         if (arrival.family === true)
             return true;
         const from = arrival.from;
-        if (window.get_transient_for() === from)
+        const parent = window.get_transient_for();
+        if (parent === from)
+            return true;
+        // A portal's dialog that says no parent, or one of the app the person is in
+        if (isPortal(window.get_wm_class(), window.get_sandboxed_app_id()) && (!parent || (appOf(parent) && appOf(parent) === appOf(from))))
             return true;
         const app = appOf(window);
         if (app && app === appOf(from))
