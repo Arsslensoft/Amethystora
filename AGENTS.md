@@ -1788,6 +1788,40 @@ approval**: those two halves are the whole design, and every rule below serves o
   it runs no Kemlock Server, which cargo's sync tests hold against a fake one). **By hand, and not in CI**: BackMyCodes' own app reading what this writes, Acrobat,
   a real TPM and reader.
 
+### The safe room
+
+`ame security safe-room` (**Safe Room** in the app grid; its manual page is `safe-room.md`) opens a throwaway Firefox on a screen of its own, for a
+file no other program of the person's may read: a password manager's plain export. **The boundary is an account** (`amethystora-safe-room`, 848), not a
+sandbox: a program of the person's account can read a sandbox of that account, and not another account's processes or files.
+
+- **The parts.** `amethystora-safe-room-service` (root, by its socket, gone within minutes of the last room) opens a room for the person at the seat, holds
+  the screen, watches and ends it; `amethystora-safe-room@N.service` is the room on terminal N; `amethystora-safe-room-session` runs in it: a bus that starts
+  nothing (`safe-room/bus.conf`), plain `mutter` with our plugin (`safe-room-service/display/room.c`, which puts the panel left and everything else beside it),
+  the panel (`amethystora-safe-room --inside`), which starts Firefox with `safe-room/user.js`; `amethystora-safe-room-clear` wipes freed memory afterwards.
+  The programs are Amethystora-Apps' `safe-room` and `safe-room-service`; the design and what was measured, `everybody/PLAN-safe-room.md` of the plans.
+- **One way out.** `ExecStopPost=+… release` kills the account's slice, lets the terminals switch and shows the person's session, however the room ended, the
+  service being killed included (`BindsTo=`). Never add a second one: while a room is open the keys that switch screens are dead (`VT_LOCKSWITCH`; without it
+  a program of the person's took the screen back with `loginctl activate`).
+- **`release` first frees the screen, then runs programs**: `cgroup.kill` and the terminals' lock need no other program and no time. Anything that could
+  wait goes after them, and the unit gives the step 30 seconds.
+- **A program may hold `/dev/uinput` from before the room** and make a keyboard at any time. What is there already is warned about; what comes while a room
+  is open is silenced (`inhibited` in sysfs) within 50 ms and, if it can type or click, ends the room (`keyboards.rs`).
+- **PAM moves the session out of the unit**, so limits on memory and swap are on `user-848.slice`, set by the service before the room starts, and stopping the
+  unit alone leaves processes.
+- **Nothing is said on a command line or in the journal:** every account reads the first, administrators the second. Firefox's pages are in its profile.
+  `LimitCORE=1`, not 0: with 0 the crash handler still ran and wrote the room's open files to the journal.
+- **What a client may say** is a manager's id, keyboards, language, text size and contrast, each of a fixed shape (`wire.rs`): never an address, a path or a
+  command. A file comes in as a read-only descriptor. The one thing that goes out is a `.7z` with its names encrypted, written by a child that runs as the
+  person, since root never opens a path in a folder they own.
+- **The Vault takes one operation from the room's account**, `offer-put`, and from nobody else; whom it is for is `/run/amethystora-safe-room/person`, which
+  only root writes. A second file joins the first.
+  Logins wait in the service's memory for ten minutes and are kept after one polkit question (`plugs/offer.rs`). The Vault never parses the file.
+- **The picture and the word** are shown only by a real room: the service keeps them (0600, root's) and gives them to the room's account alone.
+- **polkit refuses the account everything** (`00-amethystora-safe-room.rules`, before every other rule): being at the seat allowed it 169 actions.
+- **The number 848** is in the sysusers file and in the unit's memory filesystems, and `13-apps.sh` makes the account. It is far below where packages'
+  accounts are handed out, so it moves none and Amethystora-Layers need not know of it.
+- Tests: `test-safe-room.sh` (the files, line by line) and suite `95-safe-room.sh` (a hostile program of the person's while an export is saved, read and sent).
+
 ### The Control app
 
 Amethystora Control (`amethystora-control [page [entry]]`, **Control** in the app grid, `Super+Ctrl+Shift+C`) is
@@ -3264,7 +3298,7 @@ terms. `NOTICE` is where each of those is named, and `20-tests.sh` checks what f
   hook. Fedora's guidelines ask a remix to carry neither
   `fedora-logos` nor `fedora-release`, and to describe itself without Fedora's name: say that
   Amethystora is built on Fedora, never that it is a Fedora desktop.
-- **Source travels with what asks for it.** A package from RPM Fusion, negativo17 or Copr under the
+- **Source travels with what asks for it.** A package from RPM Fusion, negativo17, Terra or Copr under the
   GPL, LGPL, MPL, EPL or CDDL has its source package fetched into the image by `source-manifest.sh`.
   The kernel modules built outside any repository (xpadneo, xone) only warn there, so `20-tests.sh`
   requires their source packages.
@@ -3448,7 +3482,7 @@ and tests with throwaway keys. Only `Stable Images` is scheduled (Tuesdays 01:00
 
 The `main` ruleset asks of everyone but the repository's administrators, who bypass it: a pull request, an
 approval from a code owner, every review thread resolved, the checks `Lint`, `Title`, `Dependencies`, `DCO`,
-`Licences`, `Security`, `Unit`, `Integration` and `Lab`, and the merge queue, which squashes. Commits made on
+`Security`, `Unit`, `Integration` and `Lab`, and the merge queue, which squashes. Commits made on
 GitHub's website must carry a sign-off.
 
 ### Build Script Execution Order

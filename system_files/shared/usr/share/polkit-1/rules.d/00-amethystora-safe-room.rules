@@ -1,0 +1,6 @@
+// A safe room (ame security safe-room) has the screen while it is open, which polkit takes for a person sitting at the computer: that
+// allowed 169 actions without a password, restarting and changing the network among them. A browser has no use for any, so the room's
+// account is refused every one, before any other rule is asked.
+polkit.addRule(function (action, subject) {
+    return subject.user == "amethystora-safe-room" ? polkit.Result.NO : polkit.Result.NOT_HANDLED;
+});

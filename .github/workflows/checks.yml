@@ -3,10 +3,10 @@ name: Checks
 # The quick checks a pull request has to pass before it merges, a few minutes in all beside the image
 # builds' hour: pre-commit and ShellCheck on the files the change touches, the just recipes' format, the
 # translations and the manual as 20-tests.sh checks them, actionlint on the workflows, the pull request's
-# title, the dependencies the change brings in, every commit signed off (DCO), the crates' licences and
-# sources, and what the change adds to the workflows' and the secrets' risk. They hold no secret and write
-# nothing, so a fork's pull request runs them as any other does. The main ruleset requires the jobs by name:
-# keep them.
+# title, the dependencies the change brings in, every commit signed off (DCO), and what the change adds to
+# the workflows' and the secrets' risk. They hold no secret and write nothing, so a fork's pull request runs
+# them as any other does. The main ruleset requires the jobs by name: a job that goes or changes its name
+# has to go or change there too, or no pull request merges by itself any more.
 
 on:
   pull_request:

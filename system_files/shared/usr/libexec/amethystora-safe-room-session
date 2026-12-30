@@ -1,0 +1,38 @@
+#!/usr/bin/bash
+#
+# The session of a safe room (amethystora-safe-room@.service), as the room's own account: a compositor of its own with the panel in it,
+# which starts the browser. Everything it writes is in memory, in folders that go with the unit. It is given a few checked values of
+# the person's (their keyboards, language, text size and contrast) and nothing else of theirs.
+
+set -uo pipefail
+umask 077
+
+export HOME=/run/amethystora-safe-room-home
+export XDG_RUNTIME_DIR="${HOME}/run" TMPDIR=/tmp
+export XDG_CONFIG_HOME="${HOME}/.config" XDG_CACHE_HOME="${HOME}/.cache" XDG_DATA_HOME="${HOME}/.local/share" XDG_STATE_HOME="${HOME}/.local/state"
+# The bus is the room's own, below, and never one it was given
+unset DBUS_SESSION_BUS_ADDRESS
+# Settings in a file of the room's: no dconf, and none of the person's
+export GSETTINGS_BACKEND=keyfile GIO_USE_VFS=local GIO_USE_VOLUME_MONITOR=unix GTK_USE_PORTAL=0 GDK_DEBUG=no-portals NO_AT_BRIDGE=1
+export MOZ_ENABLE_WAYLAND=1 MOZ_CRASHREPORTER_DISABLE=1
+
+mkdir -p "${XDG_RUNTIME_DIR}" "${HOME}/Files" "${XDG_CONFIG_HOME}/glib-2.0/settings" || exit 1
+
+scale=1 contrast=false
+[[ "${ROOM_TEXT_SCALE:-}" =~ ^[0-3](\.[0-9]{1,17})?$ ]] && scale="${ROOM_TEXT_SCALE}"
+[[ "${ROOM_HIGH_CONTRAST:-}" == true ]] && contrast=true
+[[ "${scale}" == *.* ]] || scale="${scale}.0"
+cat >"${XDG_CONFIG_HOME}/glib-2.0/settings/keyfile" <<SETTINGS
+[org/gnome/desktop/interface]
+text-scaling-factor=${scale}
+[org/gnome/desktop/a11y/interface]
+high-contrast=${contrast}
+[org/gnome/mutter]
+auto-maximize=false
+center-new-windows=false
+SETTINGS
+
+exec dbus-run-session --config-file=/usr/share/amethystora/safe-room/bus.conf -- \
+    mutter --wayland --display-server --no-x11 --wayland-display=room-0 \
+    --mutter-plugin=/usr/lib64/amethystora/libamethystora_safe_room.so -- \
+    /usr/lib/amethystora-safe-room/amethystora-safe-room --inside

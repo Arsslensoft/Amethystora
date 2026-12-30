@@ -1,0 +1,17 @@
+[Unit]
+Description=Amethystora safe room's socket
+Documentation=file:///usr/share/amethystora/manual/safe-room.md
+ConditionPathExists=/usr/libexec/amethystora-safe-room-service
+
+# All there is of the safe room while none is open. Every account may connect: the kernel says which one is asking (SO_PEERCRED),
+# and only a person at this computer's own screen is given a room.
+[Socket]
+ListenStream=/run/amethystora-safe-room/service.sock
+SocketUser=root
+SocketGroup=root
+SocketMode=0666
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

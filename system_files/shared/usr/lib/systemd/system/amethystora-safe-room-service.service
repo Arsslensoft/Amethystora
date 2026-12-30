@@ -1,0 +1,46 @@
+[Unit]
+Description=Amethystora safe room's service
+Documentation=file:///usr/share/amethystora/manual/safe-room.md
+Requires=amethystora-safe-room-service.socket
+After=amethystora-safe-room-service.socket systemd-logind.service
+ConditionPathExists=/usr/libexec/amethystora-safe-room-service
+
+# Opens a room, holds the screen for it, watches that it lives, and is gone within minutes of the last. Root: it starts units, holds
+# the virtual terminals (VT_LOCKSWITCH) and connects keyboards again. The room is bound to it, so a room never outlives its watcher.
+[Service]
+ExecStart=/usr/libexec/amethystora-safe-room-service
+# The socket is in there: it stays when this ends
+RuntimeDirectory=amethystora-safe-room
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# Each person's picture and word, which tell the real room from a pretend one
+StateDirectory=amethystora/safe-room
+StateDirectoryMode=0700
+UMask=0022
+OOMScoreAdjust=-500
+# CAP_SYS_TTY_CONFIG holds the terminals. SETUID, SETGID and KILL are for the one child that runs as the person, which writes an
+# encrypted file into their Downloads
+CapabilityBoundingSet=CAP_SYS_TTY_CONFIG CAP_SETUID CAP_SETGID CAP_KILL CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+# Homes stay writable for that child, and /sys for unbinding a keyboard
+ProtectSystem=full
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+LimitCORE=0
+MemoryMax=512M
+# The child that writes as the person reads a file of theirs: if that eats the memory, it is the child that goes
+OOMPolicy=continue
+MemorySwapMax=0
+TimeoutStopSec=15

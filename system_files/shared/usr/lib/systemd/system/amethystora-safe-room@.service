@@ -1,0 +1,58 @@
+[Unit]
+Description=Amethystora safe room on terminal %i
+Documentation=file:///usr/share/amethystora/manual/safe-room.md
+# Never without the service that watches it and that gives the screen back
+BindsTo=amethystora-safe-room-service.service
+After=amethystora-safe-room-service.service systemd-user-sessions.service systemd-logind.service dbus.socket
+# It ends before every sleep, and before the computer stops
+Conflicts=sleep.target shutdown.target
+Before=sleep.target shutdown.target
+ConditionPathExists=/usr/libexec/amethystora-safe-room-session
+
+# Started by amethystora-safe-room-service alone, for the person at the screen. What keeps the room closed to that person's own programs
+# is its account, and these lines keep it from leaving anything behind. PAM moves the session out of this unit, so the limits on memory
+# and swap are on the account's slice, which the service sets before this starts and stops after it ends.
+[Service]
+User=amethystora-safe-room
+PAMName=amethystora-safe-room
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user-light XDG_SEAT=seat0 XDG_VTNR=%i
+EnvironmentFile=/run/amethystora-safe-room/room.env
+TTYPath=/dev/tty%i
+StandardInput=tty-fail
+# A browser's messages can hold addresses, and administrators read the journal
+StandardOutput=null
+StandardError=null
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+ExecStartPre=+/usr/bin/install -d -m 0700 -o amethystora-safe-room -g amethystora-safe-room /run/amethystora-safe-room-home
+ExecStart=/usr/libexec/amethystora-safe-room-session
+# However it ended: everything of the room killed, the screen and its keys back with the person, and the memory it used cleared after
+ExecStopPost=+/usr/libexec/amethystora-safe-room-service release
+# Files are in memory, never in swap, and nothing in them can be run
+TemporaryFileSystem=/run/amethystora-safe-room-home:rw,mode=0700,uid=848,gid=848,size=1G,nosuid,nodev,noexec,noswap
+TemporaryFileSystem=/tmp:rw,mode=1777,size=512M,nosuid,nodev,noexec,noswap
+TemporaryFileSystem=/var/tmp:rw,mode=1777,size=64M,nosuid,nodev,noexec,noswap
+TemporaryFileSystem=/dev/shm:rw,mode=1777,size=512M,nosuid,nodev,noexec,noswap
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/run/media -/run/user -/mnt
+PrivateIPC=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+# Not RestrictNamespaces: the browser's own sandbox is made of them
+LockPersonality=yes
+# 1 and not 0: with 0 the crash handler still runs, and writes the room's command lines and open files to the journal
+LimitCORE=1
+MemorySwapMax=0
+UMask=0077
+# It has nothing to save, and a frozen program answers no other signal. The time is for the last step above, which must reach its end.
+KillMode=control-group
+KillSignal=SIGKILL
+TimeoutStopSec=30

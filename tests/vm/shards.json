@@ -69,6 +69,7 @@
     "94-tracker-names.sh": 1.5,
     "94-anti-fingerprint.sh": 4,
     "95-phone-link.sh": 5.3,
+    "95-safe-room.sh": 4,
     "96-tiling-settings.sh": 1.8,
     "97-terminal.sh": 0.6,
     "98-desktop-styles.sh": 2.2,
