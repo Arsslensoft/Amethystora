@@ -20,6 +20,9 @@ behind it: a click on its workspace (the middle of the screen) leaves it, as a p
 
     keys.py click:0.5,0.5 super+ctrl+shift+c
 
+A step that is only - reads steps from standard input, a line at a time, until it ends, on the same keyboard: a safe room closes when
+a new one comes while it is open (95-safe-room.sh).
+
 preset:alt, preset:super and preset:off say which keyboard options the session has (ame desktop keyboard preset): the steps
 after it name the keys a person means (super, ctrl, alt) and the physical keys that make them are pressed. alt is
 ctrl:swap_lalt_lctl_lwin (the key beside the space bar is Ctrl, the corner key Super, the first Alt), super is
@@ -174,7 +177,9 @@ def taken(fd, most=30):
         time.sleep(2)
         return
     folder = "/sys/devices/virtual/input/" + name.split(b"\0", 1)[0].decode()
-    shells = [proc for proc in glob.glob("/proc/[0-9]*") if read(proc + "/comm") == "gnome-shell"]
+    names = {proc: read(proc + "/comm") for proc in glob.glob("/proc/[0-9]*")}
+    # A safe room is on the screen while one is open, and its compositor is plain mutter (95-safe-room.sh)
+    shells = [proc for proc in names if names[proc] == "mutter"] or [proc for proc in names if names[proc] == "gnome-shell"]
     if not shells:  # a text console's keys, which the kernel takes at once
         time.sleep(2)
         return
@@ -190,7 +195,7 @@ def taken(fd, most=30):
                 except OSError:
                     pass
         time.sleep(0.1)
-    print(f"keys.py: GNOME Shell did not take {folder} within {most} s", file=sys.stderr)
+    print(f"keys.py: the compositor did not take {folder} within {most} s", file=sys.stderr)
 
 
 def read(path):
@@ -213,6 +218,15 @@ def relative_mouse():
     fcntl.ioctl(fd, UI_DEV_CREATE)
     taken(fd)
     return fd
+
+
+def given(steps):
+    for step in steps:
+        if step == "-":
+            for line in sys.stdin:
+                yield from line.split()
+        else:
+            yield step
 
 
 def main(steps):
@@ -244,7 +258,7 @@ def main(steps):
     press(fd, [KEYS["shift"]])
     time.sleep(1)
     try:
-        for step in steps:
+        for step in given(steps):
             if step.startswith("click:"):
                 click(fd, *step[6:].split(","))
             elif step.startswith("middle:"):

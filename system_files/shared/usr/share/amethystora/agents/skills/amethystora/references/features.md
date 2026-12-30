@@ -122,6 +122,7 @@ Every page of it is theirs: you never run `ame vault` (see Never in the skill). 
 | Page | What it covers |
 | --- | --- |
 | `vault.md`, `vault-items.md` | Opening and closing; passwords, codes, keys |
+| `safe-room.md` | Moving passwords from another manager; a browser no program can look into | `ame security safe-room` (theirs: never open one, and never ask for the export) |
 | `vault-certificates.md` | Certificates, signing PDFs and programs |
 | `vault-secrets.md`, `vault-sync.md` | SSH keys and tools' logins without handing them over; sync, the sealed backup |
 

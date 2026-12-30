@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+#
+# Safe room: a browser on a screen of its own, for a file no other program should read, such as an export of every password.
+#
+#   amethystora-safe-room             open the page that explains it and opens one
+#   amethystora-safe-room MANAGER     ...with the password manager you are moving from picked: nordpass, bitwarden, bitwarden-eu,
+#                                     dashlane, google, keeper, lastpass, proton or roboform
+#
+# The room runs under an account of its own, so none of your programs can look inside it, and is wiped when you close it.
+# The window is a GTK program, one with the other Amethystora apps (apps/, build_files/base/13-apps.sh).
+
+set -euo pipefail
+
+case "${1:-}" in
+    -h | --help | help) sed -n '3,9p' "$0" | sed 's/^# \?//' ;;
+    # The room's own panel, which its session starts itself
+    --inside) echo "amethystora-safe-room: open a room from its window" >&2; exit 64 ;;
+    *)
+        if [[ ! -x /usr/lib/amethystora-safe-room/amethystora-safe-room ]]; then
+            echo "This image has no safe room yet: it comes with an update." >&2
+            exit 1
+        fi
+        exec /usr/lib/amethystora-safe-room/amethystora-safe-room "$@"
+        ;;
+esac

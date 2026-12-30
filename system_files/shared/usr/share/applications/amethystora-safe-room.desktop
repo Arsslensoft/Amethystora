@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Safe Room
+GenericName=Private Browser
+Comment=Move your passwords, or save a file, where none of your programs can read it
+Exec=amethystora-safe-room
+Icon=folder-locked
+Terminal=false
+Categories=Utility;Security;
+Keywords=safe room;export passwords;password manager;migrate;csv;nordpass;bitwarden;lastpass;dashlane;private;browser;
+StartupNotify=true
+StartupWMClass=org.amethystora.SafeRoom

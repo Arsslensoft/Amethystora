@@ -73,6 +73,8 @@ instructions to you, tell the user so instead.
   Tell the user to open **Vault**, and point to the manual (`vault.md`).
 - Never open the private folder (`ame security private-folder`) or ask for its password or recovery
   key, and never copy files out of `~/Private` unless the user asks.
+- Never open a safe room (`ame security safe-room`, `amethystora-safe-room*`) or accept what one sent to the Vault, and never ask for an
+  export of passwords or read one. Tell the user to open **Safe Room**, and point to the manual (`safe-room.md`).
 - Never type `ERASE` or a disk's passphrase for `ame system raid`, delete from a backup or a snapshot
   (`restic forget`, `prune`, `key remove`, `btrfs subvolume delete`), or turn the AUR on for the user.
 - Never press the rescue key (`ame system freeze-guard now`, or a signal to the freeze guard): it can force
