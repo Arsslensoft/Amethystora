@@ -3482,7 +3482,7 @@ and tests with throwaway keys. Only `Stable Images` is scheduled (Tuesdays 01:00
 
 The `main` ruleset asks of everyone but the repository's administrators, who bypass it: a pull request, an
 approval from a code owner, every review thread resolved, the checks `Lint`, `Title`, `Dependencies`, `DCO`,
-`Licences`, `Security`, `Unit`, `Integration` and `Lab`, and the merge queue, which squashes. Commits made on
+`Security`, `Unit`, `Integration` and `Lab`, and the merge queue, which squashes. Commits made on
 GitHub's website must carry a sign-off.
 
 ### Build Script Execution Order
