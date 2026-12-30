@@ -6,6 +6,7 @@
 const UI = '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules';
 const {ORDER, Activities} = await import(`${UI}/pill/activities.js`);
 const {SETTLE_MS, ringPieces, springAt} = await import(`${UI}/pill/spring.js`);
+const {CLOSE_AFTER, OPEN_AFTER, fits, splitClock, wordsAt} = await import(`${UI}/pill/wingslogic.js`);
 const {readTimer} = await import(`${UI}/search/timer.js`);
 const {HOLD_LONGEST, LONGEST, QUIET, agedOut, fractionOf, givesWay, listenToMoving, partialName, reportMoving} = await import(`${UI}/pill/movinglist.js`);
 const {albumColour, barsOf, contrast, plateTint} = await import(`${UI}/pill/tint.js`);
@@ -27,6 +28,32 @@ function near(what, got, want, within = 0.01) {
     if (Math.abs(got - want) > within)
         failures.push(`${what}: expected about ${want}, got ${got}`);
 }
+
+// --- The date and the time at the ends of a busy pill -----------------------------------------------------------------
+// GNOME's own strings: an en space between the date and the time, a ratio sign and a figure space in the time alone
+same('24 hours', splitClock('Tue Dec 29\u200216:42', '16\u223642'), {date: 'Tue Dec 29', time: '16:42'});
+same('12 hours', splitClock('Tue Dec 29\u2002\u20074:42 PM', '\u20074\u223642 PM'), {date: 'Tue Dec 29', time: '4:42 PM'});
+same('with seconds', splitClock('Tue Dec 29\u200216:42:07', '16\u223642\u223607'), {date: 'Tue Dec 29', time: '16:42:07'});
+same('the time first', splitClock('16:42, mar. 29 déc.', '16:42'), {date: 'mar. 29 déc.', time: '16:42'});
+same('a clock that keeps its ratio sign', splitClock('29 Dec\u200216\u223642', '16\u223642'), {date: '29 Dec', time: '16\u223642'});
+same('marks of direction', splitClock('\u200f29 ديسمبر\u200f\u200216:42', '\u200f16:42'), {date: null, time: '\u200f16:42'});
+same('no time in it', splitClock('Tue Dec 29', '16:42'), {date: null, time: '16:42'});
+same('no time at all', splitClock('Tue Dec 29', ''), {date: null, time: ''});
+same('nothing but the time', splitClock('16:42', '16:42'), {date: null, time: '16:42'});
+same('the words when it is shut', wordsAt(0, 90), {tucked: 1, shown: 0});
+same('...when it is out', wordsAt(90, 90), {tucked: 0, shown: 1});
+same('...past it', wordsAt(96, 90), {tucked: 0, shown: 1});
+same('...with no room', wordsAt(0, 0), {tucked: 1, shown: 0});
+same('the words wait for a plate behind them', wordsAt(27, 90).shown, 0);
+near('...and show halfway', wordsAt(54, 90).shown, 0.5);
+const bar = [0, 1920];
+same('room on both sides', fits([860, 1060], [95, 74], [[10, 200], [1700, 1900]], bar, 8), true);
+same('something at the right', fits([860, 1060], [95, 74], [[1100, 1200]], bar, 8), false);
+same('something at the left', fits([860, 1060], [95, 74], [[700, 770]], bar, 8), false);
+same('just clear of it', fits([860, 1060], [95, 74], [[700, 757], [1142, 1200]], bar, 8), true);
+same('past the edge of the screen', fits([1700, 1880], [95, 74], [], bar, 8), false);
+same('another screen\'s bar', fits([2800, 3000], [95, 74], [], [1920, 3840], 8), true);
+same('it opens after a rest and closes after a longer one', [OPEN_AFTER, CLOSE_AFTER], [120, 260]);
 
 // --- R7-16: who sits beside whom ------------------------------------------------------------------------------------
 const act = (id, more = {}) => ({id, ...more});

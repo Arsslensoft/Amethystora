@@ -14,8 +14,12 @@
 //
 // Weight (R7-17): that travel is a spring, carrying its speed across a change of mind (spring.js), one Clutter.Timeline
 // while it moves; a pressed pill gives a little. Reduce motion has none of it, and the light desktop the old curve.
+//
+// The time while the pill is busy: with the pointer on it, its two ends slide out with the date and the time (wings.js).
+// What is drawn is the sum of the two travels, the plate's own and the ends'.
 
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Graphene from 'gi://Graphene';
@@ -29,6 +33,8 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {RoundRing} from './ring.js';
 import {SETTLE_MS, springAt} from './spring.js';
 import {plateTint} from './tint.js';
+import {Wings} from './wings.js';
+import {CLOSE_AFTER, OPEN_AFTER, fits, splitClock} from './wingslogic.js';
 
 // Logical pixels: the plate's height (unless the bar's size gives another, -amethystora-plate-height in bars.css), the
 // padding inside the plate, the widest it gets. A round end is half the plate's height wide.
@@ -52,6 +58,8 @@ const FLASH = 500;
 // Between the plate and the bubble, and the most of a bubble's words
 const GAP = 6;
 const SHORT = 10;
+// Between an end that slides out and anything else on the bar
+const CLEAR = 8;
 // The plate's curve: a quick start and a slight overshoot before it rests
 const CURVE = [new Graphene.Point({x: 0.2, y: 0.8}), new Graphene.Point({x: 0.2, y: 1.08})];
 
@@ -68,15 +76,6 @@ function scale() {
 function tintStyle(colour, text, alpha) {
     const tint = plateTint(colour, text);
     return tint ? `background-color: rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${alpha});` : null;
-}
-
-// Eases an actor and gives the transitions it made the plate's curve
-function easeCurved(actor, props, duration) {
-    actor.ease({...props, duration, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-    for (const name of Object.keys(props)) {
-        const transition = actor.get_transition(name.replaceAll('_', '-'));
-        transition?.set_cubic_bezier_progress(...CURVE);
-    }
 }
 
 const PillActor = GObject.registerClass(
@@ -96,6 +95,14 @@ class AmethystoraPill extends St.Widget {
         this._ring = null;
         this._motion = null;
         this._laidBeside = 0;
+        // How far the change of width that runs has the plate's two edges and the bubble from their places, and the width of
+        // the plate's middle piece
+        this._moved = [0, 0];
+        this._bubbleMoved = 0;
+        this._span = 0;
+        // Whether the bar's button opens with the ends that slide out, and how much of it, on each side, they have now
+        this._carries = false;
+        this._spread = 0;
 
         this._plate = new St.Widget({style_class: 'amethystora-pill-plate', opacity: 0});
         this._start = new St.Widget({style_class: 'amethystora-pill-piece amethystora-pill-piece-start'});
@@ -107,7 +114,13 @@ class AmethystoraPill extends St.Widget {
         this._plate.add_child(this._start);
         this._plate.add_child(this._middle);
         this._plate.add_child(this._end);
+        this._wings = new Wings(this._plate, scale, () => this._draw());
         this.add_child(this._plate);
+        // The shell takes the pill away without disable() as it exits: no frame may then draw parts that are gone
+        this.connect('destroy', () => {
+            this._stopMotion();
+            this._wings.stop();
+        });
     }
 
     get pieces() {
@@ -175,7 +188,7 @@ class AmethystoraPill extends St.Widget {
     }
 
     vfunc_get_preferred_width(forHeight) {
-        const width = this._target(forHeight);
+        const width = this._target(forHeight) + 2 * this._spread;
         return [width, width];
     }
 
@@ -201,14 +214,18 @@ class AmethystoraPill extends St.Widget {
         const rtl = this.get_text_direction() === Clutter.TextDirection.RTL;
 
         // The plate has what the bubble leaves; in a right-to-left language the bubble is at its left
-        const whole = box.get_width();
+        const spread = Math.min(this._spread, box.get_width() / 2);
+        const whole = box.get_width() - 2 * spread;
         const beside = Math.min(this._beside(), whole);
         const width = whole - beside;
-        const origin = rtl ? beside : 0;
+        const origin = spread + (rtl ? beside : 0);
         this._laidBeside = beside;
         this._plate.allocate(new Clutter.ActorBox({x1: origin, y1: 0, x2: origin + width, y2: height}));
-        this._ring?.allocate(new Clutter.ActorBox({x1: 0, y1: top, x2: width, y2: top + plateHeight}));
-        this._flash?.allocate(new Clutter.ActorBox({x1: 0, y1: top, x2: width, y2: top + plateHeight}));
+        // Round the plate as it is with its ends out, while they are
+        const [outLeft, outRight] = this._wings.isOpen ? this._wings.room : [0, 0];
+        const round = new Clutter.ActorBox({x1: -outLeft, y1: top, x2: width + outRight, y2: top + plateHeight});
+        this._ring?.allocate(round);
+        this._flash?.allocate(round);
         this._start.allocate(new Clutter.ActorBox({x1: 0, y1: top, x2: cap, y2: top + plateHeight}));
         this._middle.allocate(new Clutter.ActorBox({
             x1: cap, y1: top, x2: Math.max(cap, width - cap), y2: top + plateHeight,
@@ -216,6 +233,9 @@ class AmethystoraPill extends St.Widget {
         this._end.allocate(new Clutter.ActorBox({
             x1: Math.max(cap, width - cap), y1: top, x2: Math.max(2 * cap, width), y2: top + plateHeight,
         }));
+        this._span = Math.max(0, width - 2 * cap);
+        this._wings.allocate(width, top, plateHeight);
+        this._draw();
 
         // The padding at the left and the right, which are the end and the start in a right-to-left language
         const [start, end] = this.active ? this._padding.map(p => p * s) : [0, 0];
@@ -227,7 +247,7 @@ class AmethystoraPill extends St.Widget {
             if (child === this._bubble) {
                 const w = child.get_preferred_width(-1)[1];
                 const gap = GAP * s;
-                const x = rtl ? (child.leaving ? -gap - w : 0) : width + gap;
+                const x = spread + (rtl ? (child.leaving ? -gap - w : 0) : width + gap);
                 child.allocate(new Clutter.ActorBox({x1: x, y1: top, x2: x + w, y2: top + plateHeight}));
                 continue;
             }
@@ -243,9 +263,9 @@ class AmethystoraPill extends St.Widget {
         }
     }
 
-    // The outline on screen now, which a new change of width starts from
+    // The pill's own width on screen now, which a new change of width starts from
     _allocated() {
-        return this.has_allocation() ? this.get_allocation_box().get_width() : 0;
+        return this.has_allocation() ? this.get_allocation_box().get_width() - 2 * this._spread : 0;
     }
 
     // Where a plate sits in a pill of the whole width with this much beside it: its two edges, from the pill's middle,
@@ -262,29 +282,28 @@ class AmethystoraPill extends St.Widget {
         if (this._morphTo !== null && this._morphTo !== undefined && Math.abs(width - this._morphTo) >= 0.5)
             return this._morphFrom;
         const [left, right] = this._edgesAt(width, this._laidBeside);
-        return [left + this._start.translation_x, right + this._end.translation_x];
+        return [left + this._moved[0], right + this._moved[1]];
     }
 
     // How fast the two edges move now, in pixels a second of the spring's own time: what a change of mind carries on with
     _speed() {
         const motion = this._motion;
-        if (!motion)
+        if (!motion?.spring)
             return [0, 0];
         const t = motion.elapsed / motion.scale;
         return [springAt(motion.left, motion.leftSpeed, t)[1], springAt(motion.right, motion.rightSpeed, t)[1]];
     }
 
     get morphing() {
-        return !!this._motion ||
-            this.pieces.some(piece => piece.get_transition('translation-x') || piece.get_transition('scale-x'));
+        return !!this._motion;
     }
 
-    // Where the bubble's left edge is now, from the pill's middle
+    // Where the bubble's left edge is now, from the pill's middle, but for the end that slides out beside it
     _bubbleAt() {
         const bubble = this._bubble;
         if (!bubble?.has_allocation())
             return null;
-        return bubble.get_allocation_box().x1 - this._allocated() / 2 + bubble.translation_x;
+        return bubble.get_allocation_box().x1 - this._spread - this._allocated() / 2 + this._bubbleMoved;
     }
 
     // The bubble: {icon, text, progress, action}, or null. Called before the pill is told its new content, so that the
@@ -306,7 +325,11 @@ class AmethystoraPill extends St.Widget {
             style_class: 'amethystora-pill-bubble',
             layout_manager: new Clutter.BinLayout(),
             opacity: 0,
+            // The end that slides out carries it past the bar's button, which then still has the pointer on it
+            reactive: true,
+            track_hover: true,
         });
+        made.connect('notify::hover', () => this.bubbleHovered?.());
         made.box = new St.BoxLayout({style_class: 'amethystora-pill-bubble-box', y_align: Clutter.ActorAlign.CENTER});
         made.icon = new St.Icon({icon_size: 14, y_align: Clutter.ActorAlign.CENTER});
         made.label = new St.Label({y_align: Clutter.ActorAlign.CENTER});
@@ -346,7 +369,7 @@ class AmethystoraPill extends St.Widget {
     }
 
     _letBubbleGo(bubble, reduce) {
-        bubble.leftAt = this._bubbleAt();
+        bubble.leftAt = this._bubbleAt() === null ? null : this._bubbleAt() + this._beyond();
         bubble.leaving = true;
         bubble._pillAction = null;
         bubble.remove_all_transitions();
@@ -491,53 +514,80 @@ class AmethystoraPill extends St.Widget {
         this._morphFrom = from;
         this._morphTo = to;
         this._morphSpeed = speed;
-        for (const piece of this.pieces) {
-            piece.remove_transition('translation-x');
-            piece.remove_transition('scale-x');
-        }
         const beside = this._beside();
         const plate = to - beside;
         const [left, right] = this._edgesAt(to, beside);
         const [travelLeft, travelRight] = [from[0] - left, from[1] - right];
         const cap = this.plateHeight / 2;
+        this._span = Math.max(0, plate - 2 * cap);
         const bubbleTravel = this._bubbleTravel(from, to, left, right, reduce);
         const moves = !reduce && from[1] > from[0] && plate > 2 * cap &&
             (Math.abs(travelLeft) >= 0.5 || Math.abs(travelRight) >= 0.5);
-        if (moves && this.weight && this.mapped) {
-            this._spring(plate - 2 * cap, travelLeft, travelRight, speed, bubbleTravel);
-        } else if (moves) {
-            this._morphSpeed = null;
-            const middle = plate - 2 * cap;
-            const along = (travelLeft + travelRight) / 2;
-            this._start.translation_x = travelLeft;
-            this._end.translation_x = travelRight;
-            this._middle.scale_x = Math.max(0, (middle + travelRight - travelLeft) / middle);
-            this._middle.translation_x = along;
-            easeCurved(this._start, {translation_x: 0}, MORPH);
-            easeCurved(this._end, {translation_x: 0}, MORPH);
-            easeCurved(this._middle, Math.abs(along) >= 0.5 ? {scale_x: 1, translation_x: 0} : {scale_x: 1}, MORPH);
-            if (Math.abs(along) >= 0.5 && this._shown !== this._clockBox) {
-                this._shown.translation_x = along;
-                easeCurved(this._shown, {translation_x: 0}, MORPH);
-            }
-            if (this._bubble && !this._bubble.leaving && Math.abs(bubbleTravel) >= 0.5) {
-                this._bubble.translation_x = bubbleTravel;
-                easeCurved(this._bubble, {translation_x: 0}, MORPH);
-            }
+        if (moves && this.mapped) {
+            if (!this.weight)
+                this._morphSpeed = null;
+            this._travel(travelLeft, travelRight, speed, bubbleTravel);
         } else {
             this._morphSpeed = null;
             this._rest();
         }
         // The ring comes back round the plate once it has nearly settled
         this._ring?.remove_transition('opacity');
-        if (this._ring && moves) {
-            this._ring.opacity = 0;
-            this._ring.ease({opacity: 255, delay: MORPH, duration: IN, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-        } else if (this._ring) {
+        if (this._ring && moves)
+            this._ringLater();
+        else if (this._ring)
             this._ring.opacity = 255;
-        }
-        if (Math.round(to) !== Math.round(this.has_allocation() ? this.get_allocation_box().get_width() : -1))
+        if (Math.round(to) !== Math.round(this.has_allocation() ? this._allocated() : -1))
             this.queue_relayout();
+    }
+
+    _ringLater() {
+        this._ring.remove_transition('opacity');
+        this._ring.opacity = 0;
+        this._ring.ease({opacity: 255, delay: MORPH, duration: IN, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    }
+
+    // ---- The date and the time at its two ends (wings.js) ----
+
+    get spread() {
+        return this._spread;
+    }
+
+    get overBubble() {
+        return !!this._bubble?.hover && !this._bubble.leaving;
+    }
+
+    get wings() {
+        return this._wings;
+    }
+
+    // The two ends out, with these words ({date, time}), or back in (null). `fit` is asked whether the room they take
+    // is free ([left, right]); where it is not they stay in. `carries`: the bar's button opens with them. Says whether they
+    // are out.
+    setWings(words, reduce, {fit = null, carries = false} = {}) {
+        const wings = this._wings;
+        const was = wings.isOpen;
+        const motion = {spring: this.weight, reduce};
+        if (words && this.active) {
+            const rtl = this.get_text_direction() === Clutter.TextDirection.RTL;
+            const [start, end] = this._padding.map(p => Math.max(0, PAD - p));
+            wings.say(rtl ? [words.time, words.date] : [words.date, words.time], this._textColour(), rtl ? [end, start] : [start, end]);
+            if (!was)
+                this._carries = carries;
+            const wanted = wings.wanted(this._carries);
+            wings.set(!fit || fit(wanted) ? wanted : null, motion);
+        } else {
+            wings.set(null, motion);
+        }
+        if (wings.isOpen !== was && this._ring && !reduce)
+            this._ringLater();
+        return wings.isOpen;
+    }
+
+    // How far the end beside the bubble is out now, which carries the bubble with it
+    _beyond() {
+        const [left, right] = this._wings.out;
+        return this.get_text_direction() === Clutter.TextDirection.RTL ? -left : right;
     }
 
     // How far the bubble travels to its place: from where it was, or from inside the plate's end when it has only just
@@ -567,45 +617,63 @@ class AmethystoraPill extends St.Widget {
         return was === null ? 0 : was - rest;
     }
 
-    // Everything at rest
-    _rest() {
-        this._start.translation_x = 0;
-        this._end.translation_x = 0;
-        this._middle.translation_x = 0;
-        this._middle.scale_x = 1;
+    // Every part where it is now: the change of width that runs and the ends that slide out, added up. Translation and scale
+    // only. What the pill shows goes with the first alone.
+    _draw() {
+        const [left, right] = this._moved;
+        const [outLeft, outRight] = this._wings.out;
+        const [x1, x2] = [left - outLeft, right + outRight];
+        this._start.translation_x = x1;
+        this._end.translation_x = x2;
+        this._middle.translation_x = (x1 + x2) / 2;
+        this._middle.scale_x = this._span > 0 ? Math.max(0, (this._span + x2 - x1) / this._span) : 1;
         if (this._shown && this._shown !== this._clockBox)
-            this._shown.translation_x = 0;
+            this._shown.translation_x = (left + right) / 2;
         if (this._bubble && !this._bubble.leaving)
-            this._bubble.translation_x = 0;
+            this._bubble.translation_x = this._bubbleMoved + this._beyond();
+        this._wings.draw(this._moved);
+        // As much on both sides, so that what the pill shows stays where it is
+        const spread = this._carries ? Math.round(Math.max(outLeft, outRight)) : 0;
+        if (spread !== this._spread) {
+            this._spread = spread;
+            this.queue_relayout();
+        }
     }
 
-    // One step of the spring: translation and scale only
+    // The change of width is over
+    _rest() {
+        this._moved = [0, 0];
+        this._bubbleMoved = 0;
+        this._draw();
+    }
+
+    // One step of the change of width, on the spring or the plain curve
     _step() {
         const motion = this._motion;
         const t = motion.elapsed / motion.scale;
-        const [left] = springAt(motion.left, motion.leftSpeed, t);
-        const [right] = springAt(motion.right, motion.rightSpeed, t);
-        const along = (left + right) / 2;
-        this._start.translation_x = left;
-        this._end.translation_x = right;
-        this._middle.translation_x = along;
-        this._middle.scale_x = Math.max(0, (motion.middle + right - left) / motion.middle);
-        if (this._shown && this._shown !== this._clockBox)
-            this._shown.translation_x = along;
-        if (motion.bubble && this._bubble && !this._bubble.leaving)
-            this._bubble.translation_x = springAt(motion.bubble, 0, t)[0];
+        const at = (from, speed) => (motion.spring ? springAt(from, speed, t)[0] : from * (1 - motion.part));
+        this._moved = [at(motion.left, motion.leftSpeed), at(motion.right, motion.rightSpeed)];
+        this._bubbleMoved = motion.bubble ? at(motion.bubble, 0) : 0;
+        this._draw();
     }
 
-    // GNOME's slow-down factor stretches the spring's own time: at 0.6 it is all over in 0.6 of the time
-    _spring(middle, left, right, [leftSpeed, rightSpeed], bubble) {
+    // GNOME's slow-down factor stretches the motion's own time: at 0.6 it is all over in 0.6 of the time
+    _travel(left, right, [leftSpeed, rightSpeed], bubble) {
         const factor = St.Settings.get().slow_down_factor || 1;
-        const motion = {middle, left, right, bubble, leftSpeed, rightSpeed, scale: factor, elapsed: 0};
+        const spring = this.weight;
+        const motion = {left, right, bubble, leftSpeed, rightSpeed, spring, scale: factor, elapsed: 0, part: 0};
         this._motion = motion;
-        motion.timeline = new Clutter.Timeline({actor: this, duration: Math.round(SETTLE_MS * factor)});
+        motion.timeline = new Clutter.Timeline({
+            actor: this,
+            duration: Math.max(1, Math.round((spring ? SETTLE_MS : MORPH) * factor)),
+        });
+        if (!spring)
+            motion.timeline.set_cubic_bezier_progress(...CURVE);
         motion.timeline.connect('new-frame', (timeline, ms) => {
             if (this._motion !== motion)
                 return;
             motion.elapsed = ms / 1000;
+            motion.part = timeline.get_progress();
             this._step();
         });
         motion.timeline.connect('completed', () => {
@@ -628,6 +696,7 @@ class AmethystoraPill extends St.Widget {
     // Before the pill goes
     stopAll() {
         this._stopMotion();
+        this._wings.destroy();
         this._dropBubble();
         this.setRing(null);
         this._flash?.destroy();
@@ -692,8 +761,15 @@ class AmethystoraPill extends St.Widget {
             this._shown = this._clockBox;
     }
 
-    // Every actor of what is shown that a click acts on by itself (the chips and the bubble), at a point of the stage
+    // Every actor of what is shown that a click acts on by itself (the chips, the bubble, the date and the time), at a point of
+    // the stage
     chipAt(x, y) {
+        for (const wing of this._wings.isOpen ? this._wings.actors : []) {
+            const extents = wing.get_transformed_extents();
+            const [x1, y1] = [extents.get_x(), extents.get_y()];
+            if (wing._pillAction && x >= x1 && x < x1 + extents.get_width() && y >= y1 && y <= y1 + extents.get_height())
+                return wing;
+        }
         const bubble = this._bubble;
         if (bubble?._pillAction) {
             const extents = bubble.get_transformed_extents();
@@ -825,6 +901,9 @@ export class Clock {
 
         this._pill = new PillActor();
         this._pill.connect('notify::mapped', () => this._tellShowing());
+        this._pill.bubbleHovered = () => this._pointed();
+        for (const wing of this._pill.wings.actors)
+            wing._pillAction = () => this._calendar();
         dateMenu.remove_child(box);
         this._pill.setClock(box);
         dateMenu.insert_child_at_index(this._pill, 0);
@@ -849,6 +928,9 @@ export class Clock {
             this._body();
             return true;
         });
+        this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        dateMenu.connectObject('notify::hover', () => this._pointed(), this);
+        dateMenu._clock?.connectObject('notify::clock', () => this._ticked(), this);
         this.sync();
     }
 
@@ -857,6 +939,14 @@ export class Clock {
         const dateMenu = this._dateMenu;
         if (!dateMenu)
             return;
+        dateMenu.disconnectObject(this);
+        dateMenu._clock?.disconnectObject(this);
+        if (this._pill)
+            this._pill.bubbleHovered = null;
+        this._forgetPointer();
+        // Disposed now rather than by the collector (dock.js says why)
+        this._interface?.run_dispose();
+        this._interface = null;
         for (const gesture of this._gestures ?? [])
             dateMenu.remove_action(gesture);
         this._gestures = null;
@@ -963,6 +1053,10 @@ export class Clock {
                 pill.show(this._box, reduce);
             this._dateMenu.accessible_name = _('Clock and calendar');
         }
+        // The words follow what is shown, and a pointer already there counts
+        if (top && pill.wings.isOpen)
+            this._setTime(true);
+        this._pointed();
         // An activity that ended took its content away; one that is no longer first has faded out by itself
         for (const child of pill.get_children()) {
             if (child !== pill._plate && child !== pill._bubble && child !== this._box && child !== pill.shown &&
@@ -971,6 +1065,80 @@ export class Clock {
         }
         this._tellShowing();
         this._refreshCard();
+    }
+
+    // ---- The date and the time, with the pointer on a busy pill (wings.js) ----
+
+    // The pointer came or went. On the bubble it opens nothing, which would carry the bubble from under it
+    _pointed() {
+        const pill = this._pill;
+        if (!pill)
+            return;
+        const open = pill.wings.isOpen;
+        const wanted = !!this._activities.top && this._dateMenu.hover && (open || !pill.overBubble);
+        if (wanted === this._timeWanted)
+            return;
+        this._forgetPointer();
+        this._timeWanted = wanted;
+        if (wanted === open)
+            return;
+        // With the clock back they go in at once, but not between a word and the next one that takes its place
+        const after = this._activities.top ? CLOSE_AFTER : 0;
+        this._pointer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, wanted ? OPEN_AFTER : after, () => {
+            this._pointer = 0;
+            this._setTime(wanted);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _forgetPointer() {
+        if (this._pointer)
+            GLib.source_remove(this._pointer);
+        this._pointer = 0;
+        this._timeWanted = null;
+    }
+
+    // The minute turned while they are out
+    _ticked() {
+        if (this._pill?.wings.isOpen)
+            this._setTime(true);
+    }
+
+    _setTime(shown) {
+        this._pill?.setWings(shown ? this._timeWords() : null, this._reduce(), {
+            fit: room => this._isFree(room),
+            // A style that gives the button a background of its own
+            carries: this._dateMenu.get_theme_node().get_background_color().alpha > 0,
+        });
+    }
+
+    // The date and the time as GNOME's own clock writes them, 24 hours or 12 and with its seconds if it has them; the date
+    // whether the bar's clock shows it or not
+    _timeWords() {
+        const now = GLib.DateTime.new_now_local();
+        const clock = this._dateMenu._clock;
+        const format = this._interface.get_enum('clock-format');
+        const seconds = this._interface.get_boolean('clock-show-seconds');
+        const {date, time} = splitClock(clock.string_for_datetime(now, format, true, true, seconds),
+            clock.string_for_datetime(now, format, false, false, seconds));
+        return {time, date: date ?? now.format('%x')};
+    }
+
+    // Whether the ends can go this far out: on the pill's screen, and over nothing else on the bar
+    _isFree(room) {
+        // Where the button is with the ends in
+        const spread = this._pill.spread;
+        const span = actor => {
+            const [x] = actor.get_transformed_position();
+            return [x, x + actor.get_transformed_size()[0]];
+        };
+        const own = this._dateMenu.container;
+        const others = [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox]
+            .flatMap(box => box?.get_children() ?? [])
+            .filter(child => child !== own && child.visible && child.width > 0)
+            .map(span);
+        const [x1, x2] = span(this._dateMenu);
+        return fits([x1 + spread, x2 - spread], room, others, span(Main.panel), CLEAR * scale());
     }
 
     // Tells the activities that want to know whether they can be seen: a timer's ring then moves, a meter reads

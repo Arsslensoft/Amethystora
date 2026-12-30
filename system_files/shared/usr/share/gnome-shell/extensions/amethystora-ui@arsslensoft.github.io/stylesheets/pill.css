@@ -85,6 +85,10 @@
   font-feature-settings: "tnum";
   color: #efe4ff;
 }
+/* The date and the time at the ends of a busy pill, with the pointer on it: the colours are the plate's own (wings.js) */
+.amethystora-pill-wing-date { font-weight: 600; }
+.amethystora-pill-wing-time { font-feature-settings: "tnum"; }
+
 /* Everything moving: the name in the pill, and each thing in the card */
 .amethystora-pill-moving-text { max-width: 170px; }
 .amethystora-pill-moving-awake { font-size: 12px; font-weight: 600; }

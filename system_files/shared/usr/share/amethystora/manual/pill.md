@@ -6,6 +6,7 @@ nothing is, it is the clock again.
 ![The pill grows](media/pill-grows.webm)
 
 - **Click it** for its card: its buttons, whatever else is happening, and the date and time, which opens the calendar.
+- **Rest the pointer on it** for the [date and the time](#the-time-while-the-pill-is-busy).
 - **Right-click it**, or press `Super+V`, for the calendar at any time.
 - `ame desktop pill off` gives you GNOME's clock alone; `ame desktop pill on` brings the pill back.
 
@@ -39,6 +40,18 @@ The first of these that is happening shows in the pill, and the second [beside i
   seconds](restarting.md#restarting-in-seconds)), else **Ready · restart**. A soft reboot closes your apps and brings the
   login screen back in a few seconds, on the new version. **Restart now** opens GNOME's restart dialog, as a soft reboot
   does while an app asks not to end the session.
+
+## The time while the pill is busy
+
+Rest the pointer on the pill, and its two ends slide out: the date on the left, the time on the right. What it was
+showing stays where it is, so its buttons do not move from under the pointer.
+
+![The date and the time](media/pill-time.webm)
+
+- **Click the date or the time** to open the calendar.
+- The time is written as the clock writes it, with 24 hours or 12, and with its seconds if you show them.
+- Pointing at the [second thing](#two-at-once) beside the pill leaves the pill as it is, so you can click it.
+- Where something else on the top bar is in the way, the pill does not open. The time is still in its card.
 
 ## Two at once
 

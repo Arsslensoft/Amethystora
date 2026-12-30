@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The time while the pill is busy: the pointer rests on it, its two ends slide out with the date (a calendar's leaf) and
+   the time (a clock's face), and go in again; the middle never moves */
+.art { --loop: 4s; --poster: 0.5; }
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 36px; background: rgba(255, 255, 255, 0.07); }
+@keyframes left { 0%, 24% { transform: translateX(0); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1.12); } 35%, 72% { transform: translateX(-34px); } 81%, 100% { transform: translateX(0); } }
+@keyframes right { 0%, 24% { transform: translateX(0); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1.12); } 35%, 72% { transform: translateX(34px); } 81%, 100% { transform: translateX(0); } }
+@keyframes wide { 0%, 24% { transform: scaleX(1); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1.12); } 35%, 72% { transform: scaleX(3.4286); } 81%, 100% { transform: scaleX(1); } }
+@keyframes words { 0%, 26% { opacity: 0; } 33%, 72% { opacity: 1; } 77%, 100% { opacity: 0; } }
+@keyframes point { 0%, 6% { transform: translate(34px, 44px); } 20%, 68% { transform: translate(0, 0); } 84%, 100% { transform: translate(34px, 44px); } }
+.end { position: absolute; top: 7px; width: 22px; height: 22px; border-radius: 11px; background: #3b2a5c; }
+.end.l { left: 50px; animation-name: left; }
+.end.r { left: 78px; animation-name: right; }
+.mid { position: absolute; left: 61px; top: 7px; width: 28px; height: 22px; background: #3b2a5c; animation-name: wide; }
+.ring { position: absolute; left: 57px; top: 11px; width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(#b37df9 0 68%, rgba(255, 255, 255, 0.2) 0); }
+.ring::after { content: ""; position: absolute; left: 3.5px; top: 3.5px; width: 7px; height: 7px; border-radius: 50%; background: #3b2a5c; }
+.show { position: absolute; left: 76px; top: 16px; width: 18px; height: 4px; border-radius: 2px; background: #efe4ff; }
+.words { animation-name: words; }
+.rule { position: absolute; top: 12px; width: 1px; height: 12px; background: rgba(255, 255, 255, 0.35); }
+.leaf { position: absolute; left: 25px; top: 11px; width: 14px; height: 14px; border-radius: 3.5px; background: #efe4ff; }
+.leaf::before { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 4.5px; border-radius: 3.5px 3.5px 0 0; background: #6fd3e0; }
+.leaf::after { content: ""; position: absolute; left: 4px; top: 7px; width: 6px; height: 4px; border-radius: 1px; background: #3b2a5c; }
+.face { position: absolute; left: 110px; top: 11px; width: 14px; height: 14px; border-radius: 50%; background: #efe4ff; }
+.face::before { content: ""; position: absolute; left: 6.25px; top: 2.5px; width: 1.5px; height: 5.25px; border-radius: 1px; background: #3b2a5c; }
+.face::after { content: ""; position: absolute; left: 6.25px; top: 6.25px; width: 4.75px; height: 1.5px; border-radius: 1px; background: #3b2a5c; }
+.w1 { left: 12px; top: 48px; width: 78px; height: 56px; }
+.w2 { left: 96px; top: 48px; width: 42px; height: 56px; }
+.arrow { position: absolute; left: 71px; top: 20px; width: 14px; height: 18px; animation-name: point; }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="bar"></div>
+  <i class="win w1"></i><i class="win w2"></i>
+  <i class="mid"></i><i class="end l"></i><i class="end r"></i>
+  <div class="words"><i class="leaf"></i><i class="rule" style="left: 47px"></i><i class="rule" style="left: 102px"></i><i class="face"></i></div>
+  <i class="ring"></i><i class="show"></i>
+  <svg class="arrow" viewBox="0 0 14 18"><path d="M1.500 1.500v13l3.300-3 2.200 5 2.300-1-2.200-4.800h4.400z" fill="#1a1226" stroke="#fff" stroke-width="1.300" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>
