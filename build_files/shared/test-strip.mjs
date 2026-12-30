@@ -50,7 +50,7 @@ const config = {config: {keepTyping: true}};
 // ---- R8-01 No window steals your typing (arrivals.js) ----
 {
     const A = await load('arrivals.js', {
-        'gi://Gio': {}, 'gi://GLib': {get_monotonic_time: () => 0}, 'gi://Shell': {},
+        'gi://Gio': {}, 'gi://GLib': {get_monotonic_time: () => 0}, 'gi://Shell': {WindowTracker: {get_default: () => ({get_window_app: window => window.of})}},
         'resource:///org/gnome/shell/extensions/extension.js': gettext,
         'resource:///org/gnome/shell/ui/main.js': {},
         './config.js': {...config, ruleFor: () => null},
@@ -85,7 +85,22 @@ const config = {config: {keepTyping: true}};
     // Prompts come forward whoever asked
     check(A.isPrompt('Gcr-prompter', null) && A.isPrompt('Polkit-gnome-authentication-agent-1', null) &&
         A.isPrompt('pinentry-gnome3', null) && A.isPrompt('ssh-askpass', null) && A.isPrompt('x11-ssh-askpass', null), 'keyring, polkit, pinentry and askpass prompts');
-    check(!A.isPrompt('Xdg-desktop-portal-gtk', null) && !A.isPrompt(null, 'org.freedesktop.impl.portal.desktop.gnome'), 'a portal\'s dialog is held like any');
+    check(!A.isPrompt('Xdg-desktop-portal-gtk', null) && !A.isPrompt(null, 'org.freedesktop.impl.portal.desktop.gnome'), 'a portal\'s dialog is no prompt');
+    // What a click on Share opens: a portal's dialog comes forward, unless it is for a window of an app the person is not in
+    check(A.isPortal('xdg-desktop-portal-gnome', null) && A.isPortal('Xdg-desktop-portal-gtk', null) &&
+        A.isPortal(null, 'org.freedesktop.impl.portal.desktop.gnome.desktop'), 'the portals\' dialogs');
+    check(!A.isPortal('my-xdg-desktop-portal-gnome', null) && !A.isPortal('firefox', null) && !A.isPortal(null, null), 'other windows are no portal\'s');
+    globalThis.global = {display: {get_last_user_time: () => 0}};
+    const app = {get_id: () => 'google-chrome.desktop'};
+    const win = (wmClass, of, parent = null) => ({of, get_transient_for: () => parent, get_wm_class: () => wmClass, get_title: () => null,
+        get_sandboxed_app_id: () => null, get_startup_id: () => null});
+    const asked = Object.create(A.Arrivals.prototype);
+    asked._launches = [];
+    const browser = win('google-chrome', app), other = win('org.gnome.Software', {get_id: () => 'org.gnome.Software.desktop'});
+    const sharing = parent => asked._asked(win('xdg-desktop-portal-gnome', null, parent), {from: browser, family: false});
+    check(sharing(null) && sharing(browser) && sharing(win('google-chrome', app)), 'what to share comes forward for the app the person is in');
+    check(!sharing(other), 'a portal\'s dialog for another app waits');
+    check(!asked._asked(other, {from: browser, family: false}), 'an app\'s own window still waits');
     check(!A.isPrompt('firefox', 'org.mozilla.firefox') && !A.isPrompt('kitty', null) && !A.isPrompt(null, null), 'an ordinary window is no prompt');
     // wl-copy's and wl-paste's pixel is held by nothing, however old they are; an app that says the same in its title is an app
     const named = (wmClass, title) => ({get_wm_class: () => wmClass, get_title: () => title});

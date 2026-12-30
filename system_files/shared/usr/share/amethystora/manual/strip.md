@@ -18,7 +18,7 @@ keyboard stays with you. The pill says **Software update is waiting**, with **Sh
 - **It counts as typing** for a second and a half after your last key or click. The desktop knows only when that was,
   never which key.
 - **Windows you asked for come forward as before**: from the dock, search, the app grid, a shortcut, a link you clicked, the
-  app you are in, or a program you ran in the terminal.
+  app you are in, or a program you ran in the terminal. So does the list of screens and windows an app opens when you share.
 - **It stops careless apps, not hostile ones**: an app can claim to have been asked for.
 
 ```bash
