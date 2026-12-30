@@ -60,6 +60,9 @@ The manual's page is `vault.md` (`amethystora-manual vault`); point to its secti
   only, covers logins from this computer and nothing else (commit signing and forwarded connections still ask), and only while
   the vault is open and the screen unlocked (or locked, if the person keeps the vault open behind the lock screen). The person does it in the window; never suggest it for a key they would not want
   used without a prompt.
+- **"Can a command use its protected file without asking?"** In the Vault window, **File access** lists what asked; **Allow program**
+  beside a run trusts that command with that file (the Vault asks first), and the file's **Details** takes it back. It is by name only and
+  hands over the whole file. With **Ask every time** in Details, everything else asks each time. The person does it in the window.
 - **"The vault closed by itself."** By design: it closes when the screen locks, when the computer sleeps, at logout, and after
   15 minutes without use (a setting), and when its service stops. `ame vault open` opens it again (the person runs it).
 - **"An agent's push fails while I am away."** The vault closes when the screen locks unless the person turns on **Stay open

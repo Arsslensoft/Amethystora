@@ -794,6 +794,25 @@ if [[ ! -e "${CREDENTIALS}" ]]; then
     sleep 10
     like "a plain run still serves one command at a time" "$(av 30 -- run "${CREDENTIALS}" -- true 2>&1)" "Another command has that file open"
     wait "${plain}" 2>/dev/null
+    # A command let use the file (the window's File access): from then on it is given the file, and what it changes is sealed, unasked, on
+    # a file set to ask every time. The question of the trust itself is put to an agent for the program that sends it
+    FILE_ID="$(sock '{"v":1,"op":"list","kind":"protected"}' | jq -r --arg name "${CREDENTIALS}" '[.items[]? | select(.name == $name or (.name | endswith(".aws/credentials"))) | .id][0] // empty')"
+    av 90 "${PW[@]}" -- item approval protected "${FILE_ID}" ask >/dev/null
+    out="$(av 120 "${PW[@]}" -- run "${CREDENTIALS}" -- cat "${CREDENTIALS}")"
+    same "a file set to ask every time asks for a command" "$(asked "${out}")" 1
+    ACCESS="$(sock '{"v":1,"op":"file-access"}')"
+    like "File access lists the run by its command, allowed by the person" "$(jq -c '.events[0] | [.program[0], .purpose, .outcome, .how, .trustable]' <<<"${ACCESS}" 2>/dev/null)" '["cat","run","allowed","asked",true]'
+    CHAIN="$(jq -c '.events[0].suggested' <<<"${ACCESS}" 2>/dev/null)"
+    printf '#!/usr/bin/bash\nexec %s python3 /usr/bin/python3 %s %q\n' "${WORK}/agent-exec" "${WORK}/vaultsock.py" \
+        "{\"v\":1,\"op\":\"file-trust\",\"id\":\"${FILE_ID}\",\"program\":${CHAIN:-[]}}" >"${WORK}/file-trust.sh"
+    chmod a+rx "${WORK}/file-trust.sh"
+    out="$(terminal 90 "${PW[@]}" -- 'bash '"${WORK}"'/file-trust.sh; pkill -u "$$USER" -x pkttyagent')"
+    like "allowing a command is asked for, and says what it gets" "${out}" "They get everything in it"
+    out="$(av 60 -- run "${CREDENTIALS}" -- cat "${CREDENTIALS}")"
+    like "the command allowed is given the file" "${out}" "AKIAVMLAB"
+    same "...without a question" "$(asked "${out}")" 0
+    out="$(av 90 "${PW[@]}" -- run "${CREDENTIALS}" -- head -n 1 "${CREDENTIALS}")"
+    same "another command is still asked for" "$(asked "${out}")" 1
     # To use it, then to remove it
     av 90 "${PW[@]}" "${PW[@]}" -- unprotect "${CREDENTIALS}" >/dev/null
     as_tester rm -rf "${HOME_DIR}/.aws"
