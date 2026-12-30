@@ -12,7 +12,7 @@ images:
   - name: apps
     image: ghcr.io/arsslensoft/amethystora-layer-apps
     tag: "45"
-    digest: sha256:0a3d421654d61a0aea5ea3d7dd34d8415bc3f6c3946d85cbaa494566248f1510
+    digest: sha256:1fbcad52cc0ef90e50a44fc7549d387dd571383b9ca72a6ffb08e79a1599454a
   - name: brew
     image: ghcr.io/ublue-os/brew
     tag: latest
