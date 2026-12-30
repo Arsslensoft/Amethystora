@@ -177,8 +177,8 @@ else
 fi
 
 # --- To the Vault ----------------------------------------------------------------------------------------------------------------
-# From the browser to the panel, which has its first button ready, Send to the Vault, and then the button that closes the room
-keys alt+tab return
+# From the browser to the panel, whose first button is Send to the Vault, and then the button that closes the room
+keys alt+tab tab return
 if wait_for 40 offered 300; then ok "the 300 logins of the export wait in the Vault, for the person who opened it"; else not_ok "the Vault says $(vault '{"v":1,"op":"offer-show"}')"; fi
 # The file goes there whole, so closing asks nothing
 keys tab tab return
@@ -245,9 +245,13 @@ if locked; then ok "...and it is locked, since nobody may be there"; else not_ok
 ends "a program making a keyboard" 5 sh -c "timeout 20 python3 '${SUITES}/keys.py' shift >/dev/null 2>&1 &"
 if [[ "$(last why)" == typed ]]; then ok "...and the page on the desktop is told why"; else not_ok "the service says $(ask '{"op":"status"}')"; fi
 # What a suspend starts first: a room does not outlast it. The lab's machine does not really sleep here
-# (sleep.target starts only for another unit, and stops with it)
-ends "the computer about to sleep" 15 systemd-run -q --no-block --unit=vmlab-sleep -p Wants=sleep.target -p After=sleep.target sleep 20
-systemctl stop vmlab-sleep.service
+# (sleep.target starts only for another unit). The job's mode is logind's: in systemd-run's, a job that would stop a running unit is left out.
+printf '[Unit]\nWants=sleep.target\nAfter=sleep.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/sleep 2\n' >/run/systemd/system/vmlab-sleep.service
+systemctl daemon-reload
+ends "the computer about to sleep" 15 systemctl start --no-block --job-mode=replace-irreversibly vmlab-sleep.service
+wait_for 10 sh -c '! systemctl is-active --quiet sleep.target && [ -z "$(systemctl list-jobs --no-legend vmlab-sleep.service)" ]'
+rm -f /run/systemd/system/vmlab-sleep.service
+systemctl daemon-reload
 
 afresh
 MOST=0

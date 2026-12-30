@@ -6399,8 +6399,8 @@ done < <(find "/usr/lib/modules/${KERNEL_VERSION}/extra" -name '*.ko*' ! -path '
 # the firmware from Microsoft, checked against the hashes pinned here, into a folder the kernel is pointed at
 # for that machine alone (never in kargs.d) and that only root writes.
 rpm -q kmod-xpadneo kmod-xone xone-kmod-common >/dev/null
-# xpadneo since 0.10.6, xpadneo-kmod-common before
-XPADNEO_COMMON="$(rpm -q --whatprovides --queryformat '%{NAME}' xpadneo-kmod-common)"
+# xpadneo since 0.10.6, xpadneo-kmod-common before, which is named once for each time it provides the name
+XPADNEO_COMMON="$(rpm -q --whatprovides --queryformat '%{NAME}\n' xpadneo-kmod-common | sort -u)"
 compgen -G "/usr/lib/modules/${KERNEL_VERSION}/extra/xone/xone_dongle.ko*" >/dev/null
 compgen -G "/usr/lib/modules/${KERNEL_VERSION}/extra/xpadneo/hid-xpadneo.ko*" >/dev/null
 [[ -z "$(find /usr/lib/firmware -name 'xow_dongle*' -o -name 'xone_dongle*')" ]]
