@@ -19306,6 +19306,14 @@ msgid "A program calling itself $(program) asks to replace your authenticator ac
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to add the logins your safe room read, $(item) in all, to Amethystora Vault."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to add the logins your safe room read, $(item) in all, to “$(detail)” in Amethystora Vault."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program) asks Amethystora Vault to issue the certificate “$(item)”."
 msgstr ""
 

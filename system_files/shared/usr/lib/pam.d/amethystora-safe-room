@@ -1,0 +1,8 @@
+#%PAM-1.0
+# The session of a safe room (amethystora-safe-room@.service), which is what gives it the screen, the keyboard and the mouse. Nobody
+# logs in to the account: systemd opens the session as root, and any way of proving to be it is refused.
+auth     required pam_deny.so
+account  required pam_permit.so
+password required pam_deny.so
+session  required pam_loginuid.so
+session  required pam_systemd.so

@@ -33,7 +33,10 @@ const appsDir = appsAt >= 0 ? args[appsAt + 1] : path.join(__dirname, '..', '..'
 const root = args.find((arg, at) => !arg.startsWith('--') && (poAt < 0 || at !== poAt + 1) && (appsAt < 0 || at !== appsAt + 1)) || '/';
 
 const APPS = ['amethystora-manual', 'amethystora-security', 'amethystora-update', 'amethystora-logs', 'amethystora-notes', 'amethystora-control',
-    'amethystora-backups', 'amethystora-vault', 'amethystora-phone', 'amethystora-shelf', 'amethystora-trim', 'amethystora-help', 'amethystora-phone-setup'];
+    'amethystora-backups', 'amethystora-vault', 'amethystora-phone', 'amethystora-shelf', 'amethystora-trim', 'amethystora-help', 'amethystora-phone-setup',
+    'amethystora-safe-room']
+    // An app the pinned layer does not have yet (13-apps.sh): its list is written by the pull request that pins one that does
+    .filter((app) => app !== 'amethystora-safe-room' || fs.existsSync(path.join(appsDir, 'safe-room', 'src')));
 
 // --- Messages, as common/src/i18n.rs reads them ------------------------------------------------------
 //
@@ -162,6 +165,7 @@ const DATA = {
     'amethystora-trim': () => launcher('amethystora-trim'),
     'amethystora-help': () => launcher('amethystora-help'),
     'amethystora-phone-setup': () => launcher('amethystora-phone-setup'),
+    'amethystora-safe-room': () => launcher('amethystora-safe-room'),
 };
 
 // The title of every page of the manual that some language has no manual/<language>/<page>.md of

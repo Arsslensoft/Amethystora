@@ -484,6 +484,10 @@ rechunk $image="amethystora" $tag="latest" $flavor="main" ghcr="0" pipeline="0":
     echo "::endgroup::"
     echo "::group:: Rechunker"
 
+    # It counts each package's updates by week, in a table with room for weeks 0 to 52, and stops on a package changed in
+    # week 53, which a year such as 2026 has: room for that week too
+    weeks='sed -i "s/n_segments = 53$/n_segments = 54/; s/n_segments = 106$/n_segments = 108/" /usr/local/lib/python3.*/site-packages/rechunk/utils.py'
+
     # Run Rechunker
     ${SUDOIF} ${PODMAN} run --rm \
         --pull=${PULL_POLICY} \
@@ -503,7 +507,7 @@ rechunk $image="amethystora" $tag="latest" $flavor="main" ghcr="0" pipeline="0":
         --env REVISION="$SHA" \
         --user 0:0 \
         "${rechunker}" \
-        /sources/rechunk/3_chunk.sh
+        bash -c "${weeks} && exec /sources/rechunk/3_chunk.sh"
 
     # Fix Permissions of OCI
     ${SUDOIF} find ${OUT_NAME} -type d -exec chmod 0755 {} \; || true

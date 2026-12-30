@@ -7,7 +7,7 @@ set -eoux pipefail
 # Where the source of everything in the image is, which the GPL and LGPL ask whoever distributes a
 # program to say: every package with its licence, the source package it was built from, and where
 # that exact source package is. Fedora keeps the source of each of its builds in Koji, at an address
-# the name, version and release give. The other makers (RPM Fusion, negativo17, Fedora Copr) publish
+# the name, version and release give. The other makers (RPM Fusion, negativo17, Terra, Fedora Copr) publish
 # only their current build of each package, so the source packages of theirs under a licence that asks
 # for the source are fetched here and travel in the image, in /usr/src/amethystora. For the rest, the
 # package names its maker and the address its source is published at. NOTICE carries the written
@@ -25,6 +25,8 @@ COPYLEFT='GPL|MPL|EPL|CDDL'
 RPMFUSION=https://download1.rpmfusion.org
 NEGATIVO17=https://negativo17.org/repos
 COPR=https://download.copr.fedorainfracloud.org/results
+# Fyra Labs' repository, which Universal Blue takes xpadneo from since 0.10.6
+TERRA=https://repos.fyralabs.com/terra"${FEDORA}"-source
 # A package built in Copr names only the owner as its vendor, so the projects this image and its base
 # install from are listed here. One that is missing fails the build below, to be added.
 COPR_PROJECTS=(ublue-os/packages ublue-os/staging ublue-os/akmods bieszczaders/kernel-cachyos-addons)
@@ -41,6 +43,25 @@ fetch() {
         { rm -f "${SOURCES_DIR}/$1" && return 1; }
 }
 
+# fetch_terra <source package>: Terra's index names the file, with the package's epoch in it (xpadneo-1:0.10.6-1.fc45.src.rpm),
+# which the package's own word for its source leaves out
+fetch_terra() {
+    local srpm="$1" primary location plain
+    primary="$(curl --fail --silent --location --retry 3 "${TERRA}/repodata/repomd.xml" |
+        grep -oE 'repodata/[^"]*-primary\.xml\.zst' | sort -u)" || return 1
+    curl --fail --silent --location --retry 3 --output /tmp/terra-primary.zst "${TERRA}/${primary}" || return 1
+    while read -r location; do
+        plain="$(sed -E 's/-[0-9]+:([^-]+-[^-]+)$/-\1/' <<<"${location##*/}")"
+        [[ "${plain}" == "${srpm}" ]] || continue
+        curl --fail --silent --location --retry 3 --output "${SOURCES_DIR}/${srpm}" "${TERRA}/${location}" ||
+            { rm -f "${SOURCES_DIR}/${srpm}" /tmp/terra-primary.zst && return 1; }
+        rm -f /tmp/terra-primary.zst
+        return 0
+    done < <(zstd -dc /tmp/terra-primary.zst | grep -oE 'href="[^"]+\.src\.rpm"' | cut -d '"' -f 2)
+    rm -f /tmp/terra-primary.zst
+    return 1
+}
+
 # fetch_source <vendor> <source package>, from where that vendor publishes its source packages. One
 # with no vendor was built outside any repository, as the kernel modules are, from a source package
 # that RPM Fusion, negativo17 or Copr may publish all the same.
@@ -51,7 +72,7 @@ fetch_source() {
     # NAME-kmod of the same version: fetched under that name, and named by its kmod's beside it
     if [[ ${vendor} == "(none)" && ${srpm} =~ ^kmod-(.+)-([^-]+-[^-]+)\.src\.rpm$ ]]; then
         akmod="${BASH_REMATCH[1]}-kmod-${BASH_REMATCH[2]}.src.rpm"
-        if [[ -s "${SOURCES_DIR}/${akmod}" ]] || fetch_source "Fedora Copr" "${akmod}" ||
+        if [[ -s "${SOURCES_DIR}/${akmod}" ]] || fetch_source Terra "${akmod}" || fetch_source "Fedora Copr" "${akmod}" ||
             fetch_source negativo17.org "${akmod}" || fetch_source "RPM Fusion" "${akmod}"; then
             ln -sf "${akmod}" "${SOURCES_DIR}/${srpm}"
             return
@@ -69,6 +90,7 @@ fetch_source() {
             if fetch "${srpm}" "${base}"; then return; fi
         done
     fi
+    if [[ ${vendor} == "Terra" ]] && fetch_terra "${srpm}"; then return; fi
     if [[ ${vendor} == "Fedora Copr"* ]]; then
         for project in "${COPR_PROJECTS[@]}"; do
             base="${COPR}/${project}/fedora-${FEDORA}-$(uname -m)"

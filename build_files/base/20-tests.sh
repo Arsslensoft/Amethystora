@@ -6398,7 +6398,9 @@ done < <(find "/usr/lib/modules/${KERNEL_VERSION}/extra" -name '*.ko*' ! -path '
 # mt76x2u that would take MT7612U Wi-Fi sticks away: `ame apps xbox-adapter on` puts both on a machine that asks,
 # the firmware from Microsoft, checked against the hashes pinned here, into a folder the kernel is pointed at
 # for that machine alone (never in kargs.d) and that only root writes.
-rpm -q kmod-xpadneo xpadneo-kmod-common kmod-xone xone-kmod-common >/dev/null
+rpm -q kmod-xpadneo kmod-xone xone-kmod-common >/dev/null
+# xpadneo since 0.10.6, xpadneo-kmod-common before, which is named once for each time it provides the name
+XPADNEO_COMMON="$(rpm -q --whatprovides --queryformat '%{NAME}\n' xpadneo-kmod-common | sort -u)"
 compgen -G "/usr/lib/modules/${KERNEL_VERSION}/extra/xone/xone_dongle.ko*" >/dev/null
 compgen -G "/usr/lib/modules/${KERNEL_VERSION}/extra/xpadneo/hid-xpadneo.ko*" >/dev/null
 [[ -z "$(find /usr/lib/firmware -name 'xow_dongle*' -o -name 'xone_dongle*')" ]]
@@ -6407,7 +6409,7 @@ grep -qx "blacklist mt76x2u" /usr/share/amethystora/xone/xone.conf
 compgen -G "/usr/src/amethystora/xone-kmod-common-*" >/dev/null && false
 # Both drivers are GPL and built outside any repository, where source-manifest.sh only warns when it cannot fetch
 # a source package: theirs travel with them
-for kmod in kmod-xpadneo xpadneo-kmod-common kmod-xone; do
+for kmod in kmod-xpadneo "${XPADNEO_COMMON}" kmod-xone; do
     test -s "/usr/src/amethystora/$(rpm -q --queryformat '%{SOURCERPM}' "${kmod}")"
 done
 ame --show apps::xbox-adapter >/dev/null
@@ -6807,6 +6809,16 @@ done
 # every recipe, every sentence of the service a line of the recipes' catalog, no rsa crate, the data and licences it ships
 # (tests/vm/suites/74-vault.sh is what runs it)
 bash /ctx/build_files/shared/test-vault.sh /ctx
+# The safe room (ame security safe-room): its account made, its socket enabled, and its programs once the pinned apps layer has them
+[[ "$(id -u amethystora-safe-room)" == 848 && "$(id -g amethystora-safe-room)" == 848 ]]
+systemctl is-enabled --quiet amethystora-safe-room-service.socket
+if [[ -d /ctx/apps/safe-room ]]; then
+    test -x /usr/libexec/amethystora-safe-room-service
+    test -e /usr/share/applications/amethystora-safe-room.desktop
+else
+    test ! -e /usr/share/applications/amethystora-safe-room.desktop
+fi
+bash /ctx/build_files/shared/test-safe-room.sh /ctx
 # The Vault's local CA in the browsers, told to the watcher's authorities check and untold with it
 test -x /usr/libexec/amethystora-local-ca
 bash /ctx/build_files/shared/test-local-ca.sh
