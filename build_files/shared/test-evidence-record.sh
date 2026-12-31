@@ -65,7 +65,19 @@ helper, name, how = sys.argv[1:]
 log = os.path.join(os.environ["XDG_DATA_HOME"], "amethystora", "records", name, "sessions")
 before = len(os.listdir(log)) if os.path.isdir(log) else 0
 pid, fd = pty.fork()
-if pid == 0:
+if pid == 0 and how == "EARLY":
+    # The shell answers while the recorder is still busy starting it, as on a computer under load
+    late = """import runpy, subprocess, sys, time
+class Late(subprocess.Popen):
+    def __init__(self, words, *rest, **named):
+        super().__init__(words, *rest, **named)
+        if words[0] == "script":
+            time.sleep(3)
+subprocess.Popen = Late
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")"""
+    os.execvp("python3", ["python3", "-c", late, helper, "start", name])
+elif pid == 0:
     os.execv(helper, [helper, "start", name])
 shown = b""
 
@@ -94,7 +106,7 @@ if how == "close":
     os.close(fd)
     read = lambda seconds: time.sleep(seconds)
 else:
-    os.kill(pid, getattr(signal, "SIG" + how))
+    os.kill(pid, signal.SIGHUP if how == "EARLY" else getattr(signal, "SIG" + how))
 if how == "KILL":
     os.waitpid(pid, 0)
     sys.exit(0)
@@ -104,7 +116,7 @@ if os.waitstatus_to_exitcode(ended[0][1]) != 0:
     sys.exit(f"the recorder ended with {os.waitstatus_to_exitcode(ended[0][1])}")
 PY
 terminal() { SHELL=/usr/bin/bash timeout 60 python3 "${T}/terminal.py" "${HELPER}" "$@"; }
-for how in close HUP TERM; do
+for how in close HUP TERM EARLY; do
     terminal "end-${how}" "${how}" || fail "the terminal ${how}"
     said="$("${HELPER}" verify "end-${how}")" || fail "after ${how}: ${said}"
     [[ "${said}" == *"as it was recorded. Signed."* ]] || fail "after ${how}: ${said}"
