@@ -2,7 +2,8 @@
 # shellcheck disable=SC2016 # the ${...} in the patterns below is the text of the scripts it reads, not ours
 # The release chain's static invariants (audit 2026-11-10, area ci), from the checkout, for the Checks workflow's Lint
 # job: the module signing key is not here, the pinned layers are verified, a layer's signature names the layer, a build that publishes
-# nothing holds a read-only token, and what's new is read from a digest cosign checked; and (audit 2026-12-23) the pinned
+# nothing holds a read-only token, what's new is read from a digest cosign checked, and the signing key is only where nothing
+# is built; and (audit 2026-12-23) the pinned
 # base images are data, and what approves or merges by itself names its own commit. Run it from the repository root.
 
 set -euo pipefail
@@ -219,5 +220,82 @@ for asked in "${approve}|Renovate|renovate[bot]" "${dependabot}|Dependabot|depen
 done
 ! answers "${approve}" "Check that every commit is Renovate's own" "[$(commit "${OLD}" 'renovate[bot]' web-flow true)]" ||
     fail "${approve}: a pull request whose last commit is another passes"
+
+# The key that signs what is published is only on a machine that builds nothing: a build runs third-party packages' scripts,
+# actions and tools, which could read it (2026-12-31). One step of one job in each workflow has it, and that job runs
+# nothing of a build
+reusable=.github/workflows/reusable-build.yml
+job() { awk -v job="  $2:" '$0 == job {on = 1; next} on && /^  [a-z]/ {exit} on' "$1" | grep -vE '^ *#'; }
+for w in "${reusable}" .github/workflows/tools-image.yml; do
+    [[ "$(grep -c 'secrets\.SIGNING_SECRET' "${w}")" == 1 && "$(grep -c 'secrets\.SIGNING_SECRET' <<<"$(job "${w}" sign)")" == 1 ]] ||
+        fail "${w}: one step alone, of the sign job, reads the signing key"
+    grep -qx '    environment: release' <<<"$(job "${w}" sign)" || fail "${w}: the sign job must be in the release environment"
+    ! job "${w}" sign | grep -nE 'just |podman|docker |buildah|build\.sh|uses: \./|pull_request\.' || fail "${w}: the job with the signing key may build and run nothing"
+    grep -q 'build_files/shared/sign-images.sh' <<<"$(job "${w}" sign)" || fail "${w}: the sign job must sign with sign-images.sh"
+done
+! grep -rnE 'cosign sign( |$)' .github/workflows Justfile build_files --include=*.yml --include=Justfile --include=*.sh | grep -vE '^[^:]+/(sign-images|test-ci-chain)\.sh:|:[0-9]+: *#' ||
+    fail "images are signed by sign-images.sh alone"
+# A build is in the release environment only for the stable stream's Secure Boot key, and pushes to a tag nothing follows
+grep -qF "inputs.stream_name == 'stable' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&" <<<"$(job "${reusable}" build_container)" ||
+    fail "${reusable}: a build asks for the release environment on main's stable stream alone"
+[[ "$(job "${reusable}" build_container | grep -cE '^ +dest=.*:unsigned-')" == 2 && "$(job "${reusable}" build_container | grep -cE '^ +dest=')" == 2 ]] ||
+    fail "${reusable}: a build pushes only to the unsigned tags"
+
+# sign-images.sh against stand-ins: signed first, tags after; one bad image stops none of the others; and what a build says
+# is held to our images, the stream's own tags and digests
+signing() {
+    local status=0
+    : >"${stubs}/log"
+    STUB="${stubs}" PATH="${stubs}:${PATH}" GITHUB_TOKEN=none GITHUB_ACTOR=none COSIGN_PRIVATE_KEY="${KEY-key}" SIGN_IMAGES_WAIT=0 \
+        bash build_files/shared/sign-images.sh "${stubs}/records" "$1" >/dev/null 2>&1 || status=$?
+    return "${status}"
+}
+record() { printf '{"image":"%s","digest":"%s","tags":[%s],"sbom":%s}' "$2" "$3" "$4" "${5:-null}" >"${stubs}/records/$1.json"; }
+stubs="$(mktemp -d)"
+trap 'rm -rf "${stubs}"' EXIT
+mkdir "${stubs}/records"
+D="sha256:$(printf 'a%.0s' {1..64})"
+B="sha256:$(printf 'b%.0s' {1..64})"
+cat >"${stubs}/cosign" <<'EOF'
+#!/usr/bin/bash
+echo "cosign $*" >>"${STUB}/log"
+[[ "$1" != login ]] || cat >/dev/null
+[[ "$1" != sign || "$*" != *"@${FAIL_DIGEST:-none}" ]]
+EOF
+cat >"${stubs}/skopeo" <<'EOF'
+#!/usr/bin/bash
+echo "skopeo $*" >>"${STUB}/log"
+[[ "$1" != login ]] || cat >/dev/null
+[[ "$1" == inspect ]] || exit 0
+printf '{"Digest":"%s"}' "$(grep -F "skopeo copy" "${STUB}/log" | tail -n 1 | grep -oE 'sha256:[0-9a-f]{64}')"
+EOF
+chmod +x "${stubs}/cosign" "${stubs}/skopeo"
+record a amethystora "${D}" '"latest","latest-45.20261231","latest-20261231","45","45-45.20261231.1"' "\"${B}\""
+signing latest || fail "sign-images.sh refuses a build of latest"
+[[ "$(grep -c '^cosign sign ' "${stubs}/log")" == 2 && "$(grep -c '^skopeo copy ' "${stubs}/log")" == 5 ]] || fail "sign-images.sh must sign the image and its SBOM, and move every tag"
+[[ "$(grep -n '^cosign verify .*@'"${D}" "${stubs}/log" | head -n 1 | cut -d: -f1)" -lt "$(grep -n '^skopeo copy ' "${stubs}/log" | head -n 1 | cut -d: -f1)" ]] ||
+    fail "sign-images.sh must sign and check an image before it moves a tag to it"
+record b amethystora-dx "${B}" '"latest"'
+! FAIL_DIGEST="${D}" signing latest || fail "sign-images.sh passes though an image was not signed"
+! grep -q "^skopeo copy .*${D}" "${stubs}/log" || fail "sign-images.sh moves a tag to an image that was not signed"
+grep -q "^skopeo copy .*${B}" "${stubs}/log" || fail "one image that fails must not stop the others"
+rm "${stubs}"/records/*
+! signing latest || fail "sign-images.sh passes with nothing to sign"
+record a.sealed amethystora "${D}" '"stable-sealed","stable-sealed-45.20261231","stable-sealed-20261231"'
+signing stable || fail "sign-images.sh refuses a sealed image"
+grep -q '^skopeo copy ' "${stubs}/log" || fail "sign-images.sh does not move a sealed image's tags"
+FAIL_DIGEST="${D}" signing stable || fail "a sealed image that fails must only warn"
+! grep -q '^skopeo copy ' "${stubs}/log" || fail "sign-images.sh moves a tag to a sealed image that was not signed"
+rm "${stubs}"/records/*
+record a amethystora "${D}" '"stable","stable-daily","45.20261231","stable-daily-20261231","gts-45.20261231"'
+signing stable || fail "sign-images.sh refuses a build of stable"
+! KEY="" signing stable || fail "sign-images.sh runs without its key"
+for bad in "amethystora|${D}|\"stable\"" "amethystora|${D}|\"latest\",\"beta\"" "amethystora-tools|${D}|\"latest\"" "amethystora-layers|${D}|\"45\"" \
+    "../other|${D}|\"latest\"" "amethystora|sha256:abc|\"latest\"" "amethystora|${D}|" "amethystora|${D}|\"latest\\nstable\"" "amethystora|${D}|\"stable-sealed\""; do
+    IFS='|' read -r image digest tags <<<"${bad}"
+    record a "${image}" "${digest}" "${tags}"
+    ! signing latest || fail "sign-images.sh takes ${bad} from a build of latest"
+    ! grep -qE '^(cosign sign|skopeo copy) ' "${stubs}/log" || fail "sign-images.sh signs or tags before it refuses ${bad}"
+done
 
 echo "test-ci-chain: ok"

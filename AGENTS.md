@@ -231,8 +231,14 @@ The repository uses mandatory pre-commit validation:
 - Stream-specific workflows (stable, latest, beta) call `reusable-build.yml`
 - `reusable-build.yml` builds both base and dx variants for all flavors (main, nvidia-open, nvidia-lts)
 - Fedora's version, the kernel and the base image are the pinned layers' (see Build layers)
-- Images are signed with cosign and pushed to GHCR, and every tag pushed is checked against `cosign.pub` afterwards
-- Only main publishes: one `PUBLISH` condition in `reusable-build.yml` (main's schedule and dispatches, and the `beta` branch's own stream; the merge queue builds and publishes nothing) decides every push, signature, attestation and SBOM, and which builds get the real Secure Boot key (the module key is Amethystora-Layers'). Everything else builds with throwaway keys and publishes nothing. No build step gets `GITHUB_TOKEN`, and keys reach the build as files (`SECUREBOOT_KEY_FILE`), never on a command line. The keys and the R2 token are secrets of the `release` environment alone, which admits `main` and `beta` alone: never `gh-readonly-queue/main/*`, which anyone who can push may create (tested 2026-11-17) and which a ruleset cannot protect without stopping the merge queue itself: the image job names it under the same condition as `PUBLISH`, and the ISO's `publish` job always, so a branch that edits either workflow still gets no key. A new job that needs one names the environment too; never add a key as a repository secret
+- **The signing key is only where nothing is built** (2026-12-31): a build runs third-party packages' scripts, actions and tools, which
+  update by themselves and could read a key on their machine. So `reusable-build.yml`'s build jobs push each image to a tag nothing
+  follows (`unsigned-<stream>`) and hand its digest and tags over as a small artifact, and the `sign` job, a runner of its own, signs it with
+  `build_files/shared/sign-images.sh`, checks it against `cosign.pub`, and only then moves the tags computers follow. A failure leaves
+  them on the last signed image. The script takes a build's word for nothing but a digest: the image is one of ours and each tag one of
+  the stream's own. `tools-image.yml` does the same, and Amethystora-Layers signs in its set's job, Amethystora-Apps in its layer's.
+  A bad build can still put bad code in an image that is then signed; what it cannot do is take the key. `test-ci-chain.sh` holds all this
+- Only main publishes: one `PUBLISH` condition in `reusable-build.yml` (main's schedule and dispatches, and the `beta` branch's own stream; the merge queue builds and publishes nothing) decides every push, signature, attestation and SBOM, and which builds get the real Secure Boot key (the module key is Amethystora-Layers'). Everything else builds with throwaway keys and publishes nothing. No build step gets `GITHUB_TOKEN`, and keys reach the build as files (`SECUREBOOT_KEY_FILE`), never on a command line. The keys and the R2 token are secrets of the `release` environment alone, which admits `main` and `beta` alone: never `gh-readonly-queue/main/*`, which anyone who can push may create (tested 2026-11-17) and which a ruleset cannot protect without stopping the merge queue itself: the image job names it for main's stable stream alone (the sealed images' Secure Boot key), the `sign` job under the same condition as `PUBLISH`, and the ISO's `publish` job always, so a branch that edits either workflow still gets no key. A new job that needs one names the environment too; never add a key as a repository secret
 - cosign is installed from its pinned installer before the build, into `/usr/local/bin` for sudo, and `just verify-container` fails without it; just comes from a pinned release with its checksum (`.github/actions/install-just`)
 - Every workflow sets `permissions: {}` or read-only access at the top and grants write access on the job that needs it, which OpenSSF Scorecard checks (`build-images.yml` is the exception: each job it runs needs the same write access). `reusable-build.yml` has no top-level
   `permissions`, since a called workflow may only lower its caller's token: each `build-image-*.yml` has two jobs, one for a run
@@ -3207,7 +3213,7 @@ ostree images stay the default.
   `org.amethystora.secure-boot-key=throwaway`, which CI never publishes. Never replace the certificate:
   every sealed machine trusts that one only.
 - **Published** with gzip layers (the composefs backend cannot pull zstd:chunked yet, bootc-dev/bootc#2408),
-  pushed twice, signed with cosign and attested, then removed from the runner before the rechunk needs
+  pushed twice and attested (signed and tagged by the `sign` job), then removed from the runner before the rechunk needs
   the disk. It has no SBOM of its own. A failure fails a merge group, but never keeps the stable image
   from publishing (`continue-on-error`). Stable Images does not run on pull requests (Latest Images builds the
   same six images there), so a change to sealing is tried with a dispatch of Stable Images on its branch.
@@ -3464,7 +3470,7 @@ with both a tag and digest are currently not supported". Do not "fix" a working
 
 ### Publishing and Image Signing
 
-Every tag is pushed twice. podman does not send layer annotations on the first
+Every image is pushed twice. podman does not send layer annotations on the first
 push unless the layers already exist in the registry, so the first push of a
 rechunked image produces a different manifest digest than later pushes. Pushing
 each tag once left every tag on its own digest while only one of them received
