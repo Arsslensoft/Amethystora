@@ -257,17 +257,27 @@ def start(name):
     # No greeting in the recorded shell: it is not the person's work, and it asks the terminal questions that swallow
     # what is typed before its prompt
     environment = dict(os.environ, AMETHYSTORA_RECORD=name, AMETHYSTORA_GREETED="1", HISTFILE=os.path.join(record.path, history), HISTCONTROL="ignorespace")
+    # The terminal closed, or the session ending: the recorded shell is ended, and the record sealed as after any end. Heard from
+    # before the shell starts: a signal that came between the two would end this program with the record unsealed
+    shell, asked = [], []
+
+    def ended(_signum, _frame):
+        asked.append(True)
+        if shell:
+            end_shell(*shell)
+
+    for which in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(which, ended)
     process = subprocess.Popen(["script", "--quiet", "--flush", "--output-limit", "200MiB", "--log-out", os.path.join(record.path, log),
                                 "--log-timing", os.path.join(record.path, timing)], env=environment)
     pidfile = os.path.join(record.path, "recording")
     with open(pidfile, "w") as out:
         out.write(str(process.pid))
     ignored = {s: signal.signal(s, signal.SIG_IGN) for s in (signal.SIGINT, signal.SIGQUIT)}
-    # The terminal closed, or the session ending: the recorded shell is ended, and the record sealed as after any end
-    pidfd = os.pidfd_open(process.pid)
-    for which in (signal.SIGHUP, signal.SIGTERM):
-        signal.signal(which, lambda _signum, _frame: end_shell(process.pid, pidfd))
+    shell += [process.pid, os.pidfd_open(process.pid)]
     try:
+        if asked:
+            end_shell(*shell)
         process.wait()
     finally:
         for which, handler in ignored.items():
