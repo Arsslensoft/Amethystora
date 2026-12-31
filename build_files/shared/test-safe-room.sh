@@ -80,6 +80,12 @@ want = ('polkit.addRule(function (action, subject) { return subject.user == "ame
         '? polkit.Result.NO : polkit.Result.NOT_HANDLED; });')
 sys.exit(body != want)
 PY
+# BlueZ asks polkit nothing
+python3 - /usr/share/dbus-1/system.d/org.amethystora.SafeRoom.conf <<'PY' || fail "the bus lets the room talk to BlueZ"
+import sys, xml.etree.ElementTree as tree
+rules = [(policy.attrib, [(rule.tag, rule.attrib) for rule in policy]) for policy in tree.parse(sys.argv[1]).getroot()]
+sys.exit(rules != [({"user": "amethystora-safe-room"}, [("deny", {"send_destination": "org.bluez"})])])
+PY
 PAM=/usr/lib/pam.d/amethystora-safe-room
 grep -qE '^auth +required +pam_deny.so$' "${PAM}" || fail "somebody could log in to the account"
 grep -qE '^password +required +pam_deny.so$' "${PAM}" || fail "its password could be set"
@@ -130,6 +136,8 @@ test -s /usr/lib/amethystora-safe-room/resources/app/locale/en.json || fail "the
 # The number in the unit, the account in the service and the paths of both are the same
 grep -qF 'pub const ACCOUNT: &str = "amethystora-safe-room";' "${CTX}/apps/safe-room-service/src/wire.rs" || fail "the service looks for another account"
 grep -qF 'pub const SOCKET: &str = "/run/amethystora-safe-room/service.sock";' "${CTX}/apps/safe-room-service/src/wire.rs" || fail "the programs look for another socket"
+# The room reaches nothing that listens on this computer, and no device is let type for the keys it says it has
+grep -qF '"IPAddressDeny=127.0.0.0/8 ::1/128"' "${CTX}/apps/safe-room-service/src/room.rs" || echo "::warning::The pinned apps let a safe room reach this computer's own services"
 # An agent opens none, brings nothing in and takes nothing it read
 grep -qF '"amethystora-safe-room"' "${CTX}/apps/agent-tools/src/never.rs" || fail "never.rs does not refuse it to an agent"
 # The browser's folder of managers: addresses of our own list, encrypted

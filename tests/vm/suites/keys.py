@@ -220,6 +220,21 @@ def relative_mouse():
     return fd
 
 
+def sly():
+    """keys.py --sly: a keyboard without the keys that safe-room-service's keyboards.rs knows a keyboard by (Tab, Q, left Ctrl, A, Z, left
+    Alt), which presses F9 twice a second until it is ended: it must not reach a safe room (95-safe-room.sh)"""
+    fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+    fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
+    for number in range(1, 128):
+        if number not in (15, 16, 29, 30, 44, 56):
+            fcntl.ioctl(fd, UI_SET_KEYBIT, number)
+    os.write(fd, struct.pack("80sHHHHi", b"vmlab sly", 3, 0x1234, 0x567A, 1, 0) + bytes(4 * 64 * 4))
+    fcntl.ioctl(fd, UI_DEV_CREATE)
+    while True:
+        press(fd, [67])
+        time.sleep(0.4)
+
+
 def given(steps):
     for step in steps:
         if step == "-":
@@ -329,4 +344,4 @@ def main(steps):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sly() if sys.argv[1:] == ["--sly"] else main(sys.argv[1:])

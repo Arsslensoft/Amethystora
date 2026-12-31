@@ -17504,6 +17504,10 @@ msgid "Off. Apps that need a place guess or ask you."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
+msgid "Your picture and word are forgotten. The next safe room asks you to pick others."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
 msgid "No USB device with a serial number of its own is plugged in. Plug in the one to tie to this computer, then run this again. A hub, and a device without a serial number, cannot be told from others of its make."
 msgstr ""
 
