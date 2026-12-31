@@ -92,6 +92,9 @@ words := '''
 # N_ 'A program calling itself $(program), on a connection forwarded from another computer (host key $(detail)), asks to sign with “$(item)” from Amethystora Vault.'
 # N_ 'A program calling itself $(program) asks to connect Amethystora Vault to the server and account “$(item)”. Whatever in the vault syncs is sent to that account, and whoever opens the vault can reach all of it.'
 # N_ 'A program calling itself $(program) asks to connect Amethystora Vault to “$(item)”, trusting the certificate with that fingerprint for this connection. Whatever in the vault syncs is sent to that account, and whoever opens the vault can reach all of it.'
+# N_ 'A program calling itself $(program) asks to connect Amethystora Vault to “$(item)”, which was restored from a backup, and to accept an older sign-in from it. Allow this only if you, or the person who runs this server, restored it. If someone is pretending to be your server, this makes your password easier to attack.'
+# N_ 'A program calling itself $(program) asks to connect Amethystora Vault to “$(item)” and to forget which server that address was. Allow this only if you, or the person who runs this server, set it up again.'
+# N_ 'A program calling itself $(program) asks to connect Amethystora Vault to “$(item)” and to accept older keys for this account than the vault has seen. Allow this only if you, or the person who runs this server, restored it from a backup. Keys that were replaced come back into use.'
 # N_ 'A program calling itself $(program) asks to stop syncing Amethystora Vault with its server.'
 # N_ 'A program calling itself $(program) asks to let Amethystora Vault take, on its next sync, the items that went from the server or came from it.'
 # N_ 'A program calling itself $(program) asks to send “$(item)” to the Kemlock Server Amethystora Vault syncs with, as an item the Kemlock apps open, encrypted on this computer with the keys of the account.'
@@ -602,6 +605,17 @@ sync *ARGS:
         --say-sync-code-app="$(gettext 'Code from your authenticator app: ')"
         --say-sync-code-email="$(gettext 'Code sent to your email, or type resend to send it again: ')"
         --say-sync-device="$(gettext "This server checks new devices, and sent a code to the account's email. Code, or type resend: ")"
+        --say-sync-other-account="$(gettext 'This vault is connected to {account}. For another account, disconnect first.')"
+        --say-sync-secret-key-refused="$(gettext 'The Secret Key may be the wrong one, or may have been replaced on another device.')"
+        --say-sync-secret-key-maybe="$(gettext 'If your account has a Secret Key, it is needed too.')"
+        --say-sync-secret-key-kept="$(gettext 'Leave empty to use the one this vault keeps.')"
+        --say-sync-secret-key="$(gettext "Secret Key, if your account has one. It's in your Recovery Kit or in Klavidor on another device: ")"
+        --say-sync-secret-key-service-old="$(gettext 'The vault service that is running is older than this command and would leave the Secret Key out, so nothing was sent. Restart the computer and try again.')"
+        --say-sync-set-up-again="$(gettext 'This server was set up again: type yes if you, or the person who runs it, did that, or press Enter to stop: ')"
+        --say-sync-restored-warning="$(gettext 'Only continue if you, or the person who runs this server, restored it. If someone is pretending to be your server, continuing makes your password easier to attack.')"
+        --say-sync-restored="$(gettext 'Server was restored: type yes if it was, or press Enter to stop: ')"
+        --say-sync-older-keys-warning="$(gettext 'Only continue if you know this server was restored from a backup: ask whoever runs it. Going on trusts the older keys again, also ones that were replaced because somebody else got them.')"
+        --say-sync-older-keys="$(gettext 'Go on with the older keys: type yes to do that, or press Enter to stop: ')"
         --say-sync-done="$(gettext 'Connected. While the vault is open, it and the account keep each other up to date.')"
         --say-problem-not-an-address="$(gettext 'That is not an address of a server.')"
         --say-problem-not-https="$(gettext 'Only a server on this machine may be reached without https.')"
@@ -662,6 +676,16 @@ sync *ARGS:
         --say-problem-bad-answer="$(gettext "The server answered in a way the protocol does not allow.")"
         --say-problem-siblings="$(gettext "This vault was changed on two servers at once. Open it in the Kemlock app to settle it.")"
         --say-problem-kdf-weak-confirm="$(m='{m}' n='{n}' eval_gettext "This account's key is made with only \${m} MiB and \${n} passes, which is less than Kemlock's default.")"
+        --say-problem-secret-key-invalid="$(gettext 'That is not a Secret Key. Check it against your Recovery Kit and type it again.')"
+        --say-problem-move-secret-key-account="$(gettext 'This is a Klavidor account that uses a Secret Key, not an old Vaultwarden server. Nothing was sent.')"
+        --say-problem-secret-key-needed="$(gettext "This vault has used a Secret Key for this account, so it is needed again. It's in your Recovery Kit or in Klavidor on another device. Run this again in a terminal and type it when asked. If the account no longer has one, add one in the web vault first.")"
+        --say-problem-server-changed="$(gettext 'This server is not the one this vault signed in to before: its identity has changed, so the vault stopped. If you, or the person who runs it, set it up again, choose This server was set up again.')"
+        --say-problem-sign-in-downgrade="$(gettext 'This server offers only an older sign-in than this vault used for this account. If it was just restored from a backup, choose Server was restored.')"
+        --say-problem-wrong-password-pinned="$(gettext 'Wrong email or password. If your server was just restored from a backup, choose Server was restored.')"
+        --say-problem-sign-in-keys-changed="$(gettext "The server's sign-in keys changed. Try again in a few minutes.")"
+        --say-problem-device-proof-refused="$(gettext "The server refused this computer's second key. Connect to the server again to sign in with new keys.")"
+        --say-problem-keys-older="$(gettext 'The server handed out older keys for this account than this vault has seen, so nothing was opened. Check with whoever runs the server.')"
+        --say-problem-signature-required="$(gettext "The server takes only signed changes, and refused one of the vault's. Ask whoever runs the server.")"
         --say-problem-links-unreadable="$(gettext 'What the vault keeps of its sync did not read. Turn sync off and connect again.')"
     )
     case "${1:-}" in
