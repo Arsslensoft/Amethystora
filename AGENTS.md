@@ -1728,8 +1728,15 @@ approval**: those two halves are the whole design, and every rule below serves o
   and removing the key removes it. **It lets through a login from this computer and nothing else**: never a message (SSHSIG), never
   something that is not a login, never a forwarded connection, and only while the account's sessions are unlocked (`WhenUnlocked`). A forwarded connection's request waits on `WhenUnlocked` too, whatever the key's setting, so a key set to never ask signs nothing behind the lock screen for a connection that says it is forwarded (audit 2026-12-23, V-4). The mark is set by `bind` before any limit: a bind that is refused or cannot be read marks the connection all the same, unless it says "not forwarded". What sends no bind is still taken for this computer: OpenSSH before 8.9, other SSH clients, a socket forwarded with `ssh -R`. A
   trusted chain is the program and its parent, or the program alone when the parent is a shell (`ssh::STARTERS`). It is matched by
-  name, which any program of the account can fake: the manual, the page and the key's view say so, and nothing else may skip an
-  approval by name.
+  name, which any program of the account can fake: the manual, the page and the key's view say so, and nothing but this and the next may
+  skip an approval by name.
+- **File access and trusted commands** (2026-12-30, asked for by the owner): the same for protected files (`apps/vault-service/src/plugs/files.rs`,
+  `file-access`, `file-trust`, `file-untrust`, `say::TRUST_FILE`). Every `get` of one is kept, in memory only and apart from the agent's.
+  `ame vault run` says its command's name (`command` in the request), which heads the chain in the place of the Vault's own programs. **Allow
+  program** trusts a command with one file, by name, for `run` alone, and for sealing back what the command left in that file, at the same
+  path and with its setting as it is: never a `get` or a `put` with no command, and never a shell or `env` (`ssh::starts_others`). It gives
+  away more than an SSH trust does, the file and not a signature, and the page, the question and the manual say so. With **While open** one yes
+  serves every program until the vault closes; **Ask every time** with a trusted command is the stricter of the two.
 - **Sync** is with a Kemlock Server only (`plans/PLAN-vault-kemlock.md`), off until connected, only while the vault is open, and only through `amethystora-vault-net` (own
   user, the network, **no key, no state, no home**; a socket only the Vault's user opens). The connection and its links are items of the first vault (`SERVICE_ONLY`);
   the address is in `amethystora-sends` and never in `setup.json`, the manifest or an image's `policy/`. `ame vault sync connect ADDRESS` takes the address of a server

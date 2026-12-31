@@ -19342,6 +19342,10 @@ msgid "A program calling itself $(program) asks to let programs calling themselv
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to let commands calling themselves $(detail) use the protected file “$(item)” from Amethystora Vault without asking you. They get everything in it, and what they change is kept."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program), on a connection forwarded from another computer (host key $(detail)), asks to sign with “$(item)” from Amethystora Vault."
 msgstr ""
 

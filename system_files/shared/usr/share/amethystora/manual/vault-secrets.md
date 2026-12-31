@@ -67,6 +67,26 @@ A second command on the same file is told it is in use, unless both are started 
 COMMAND`, as the agent launcher does: then each is asked for, they share the file, and it is sealed once, when the
 last has ended.
 
+### Allowing a command
+
+**File access**, in the Vault window's sidebar, lists every request for a protected file since the vault opened, newest first: which
+file, which command and what started it, and how it ended. Closing the vault clears the list; it is never written to the disk.
+
+**Allow program**, beside a run, trusts that command with that file. The Vault asks you first, every time. From then on `ame vault run`
+gives it the file without a prompt, while the vault is open and your screen is unlocked (or locked, when the vault [stays open while the
+screen is locked](vault.md#open-while-the-screen-is-locked)).
+
+- **To be asked for everything else**, open the file's **Details** and choose **Ask every time**. With **While open**, the default, one
+  yes lets any program have the file until the vault closes.
+- **It gets the whole file, and what it changes in it is sealed back**, also without a prompt (an AI agent renewing its login). A program
+  trusted with an SSH key gets only a login. **A name proves nothing**: any program of your
+  account could call itself `aws`. Allow only what you run yourself.
+- **Matched by name**, as [for an SSH key](vault.md#ssh-access). A shell (`bash`) or `env` cannot be allowed, since it says nothing of
+  what runs.
+- **Giving a file back, or reading it outside a command**, still asks as the file says.
+- **To end it**, the file's **Details** has **Trusted programs**: **Remove** takes one away at once. Giving the file back removes its
+  trust. Trust stays on this computer.
+
 ### What protecting does not do
 
 - **While the command runs, other programs of your account can reach the file** through `/proc`, the command's

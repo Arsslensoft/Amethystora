@@ -23,8 +23,9 @@ the program cannot answer for itself: you do, with your fingerprint or your acco
 
 > A program calling itself ssh ← git ← code asks to sign with "work server" from Amethystora Vault.
 
-- **The name proves nothing.** It is what the program calls itself and, for an SSH key, what started it. It skips a
-  question only if you trusted that program with that key yourself ([SSH access](#ssh-access)). If something you did
+- **The name proves nothing.** It is what the program calls itself and, for an SSH key or a protected file, what started
+  it. It skips a question only if you trusted that program with that key or file yourself ([SSH access](#ssh-access),
+  [protected files](vault-secrets.md#allowing-a-command)). If something you did
   not start asks, say no.
 - **The prompt is yours.** Over SSH, or from a session not at the screen, the answer is always no. Say no three times
   in a minute to one program and it is not asked again for a minute.
@@ -92,7 +93,8 @@ For work that goes on while you are away, such as an AI agent pushing code: **St
 in a vault's settings, or `ame vault methods open-when-locked on`. It is off unless you turn it on, and turning it on
 asks you first.
 
-- **What you allowed goes on working**: a program you trusted with an SSH key logs in, and items that never ask, or
+- **What you allowed goes on working**: a program you trusted with an SSH key logs in, a command you trusted with a
+  protected file gets it, and items that never ask, or
   that you allowed while the vault was open, are given.
 - **Anything that would ask you is refused** until you unlock, since its question would show over the lock screen. A
   question that is up when the screen locks is taken back and refused. This keeps a question off your lock screen; it does not
