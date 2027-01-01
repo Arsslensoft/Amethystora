@@ -1817,20 +1817,28 @@ sandbox: a program of the person's account can read a sandbox of that account, a
   a program of the person's took the screen back with `loginctl activate`).
 - **`release` first frees the screen, then runs programs**: `cgroup.kill` and the terminals' lock need no other program and no time. Anything that could
   wait goes after them, and the unit gives the step 30 seconds.
-- **A program may hold `/dev/uinput` from before the room** and make a keyboard at any time. What is there already is warned about; what comes while a room
-  is open is silenced (`inhibited` in sysfs) within 50 ms and, if it can type or click, ends the room (`keyboards.rs`).
+- **A program may hold `/dev/uinput` from before the room** and make a keyboard at any time. The devices programs made are listed once, as a room is asked
+  for: a whole keyboard or mouse among them is warned about and goes on typing if the person says so, and **every other one is silenced** (`inhibited` in
+  sysfs) while the room is open. Never let one through because of the keys it says it has: a device without the ones we look for typed unseen until
+  2026-12-31. What comes later is silenced within 50 ms and, if it can type or click, ends the room (`keyboards.rs`, `room::silence_new`).
+- **The panel's `hello` waits** until the raw channels, security keys' included, are connected again, so nothing is typed before a program's hold on them
+  ends. A USB node of a keyboard that the person could open, and a real keyboard that comes meanwhile, are told of in the panel.
 - **PAM moves the session out of the unit**, so limits on memory and swap are on `user-848.slice`, set by the service before the room starts, and stopping the
   unit alone leaves processes.
 - **Nothing is said on a command line or in the journal:** every account reads the first, administrators the second. Firefox's pages are in its profile.
   `LimitCORE=1`, not 0: with 0 the crash handler still ran and wrote the room's open files to the journal.
 - **What a client may say** is a manager's id, keyboards, language, text size and contrast, each of a fixed shape (`wire.rs`): never an address, a path or a
-  command. A file comes in as a read-only descriptor. The one thing that goes out is a `.7z` with its names encrypted, written by a child that runs as the
+  command. A file comes in as a read-only descriptor, and the room gets a sealed copy of it in memory (`bring.rs`): what is behind the descriptor may never
+  answer, and a process that waits for that cannot be killed. Never read or close it on a thread that something waits for. The one thing that goes out is a `.7z` with its names encrypted, written by a child that runs as the
   person, since root never opens a path in a folder they own.
 - **The Vault takes one operation from the room's account**, `offer-put`, and from nobody else; whom it is for is `/run/amethystora-safe-room/person`, which
   only root writes. A second file joins the first.
   Logins wait in the service's memory for ten minutes and are kept after one polkit question (`plugs/offer.rs`). The Vault never parses the file.
 - **The picture and the word** are shown only by a real room: the service keeps them (0600, root's) and gives them to the room's account alone.
-- **polkit refuses the account everything** (`00-amethystora-safe-room.rules`, before every other rule): being at the seat allowed it 169 actions.
+- **polkit refuses the account everything** (`00-amethystora-safe-room.rules`, before every other rule): being at the seat allowed it 169 actions. BlueZ asks
+  polkit nothing, so the bus refuses it (`org.amethystora.SafeRoom.conf`).
+- **The room reaches no address of this computer** but its resolvers (`IPAddressDeny=` on the slice). Abstract sockets are not covered: that needs a network
+  namespace, which a room for untrusted links would have to have.
 - **The number 848** is in the sysusers file and in the unit's memory filesystems, and `13-apps.sh` makes the account. It is far below where packages'
   accounts are handed out, so it moves none and Amethystora-Layers need not know of it.
 - Tests: `test-safe-room.sh` (the files, line by line) and suite `95-safe-room.sh` (a hostile program of the person's while an export is saved, read and sent).

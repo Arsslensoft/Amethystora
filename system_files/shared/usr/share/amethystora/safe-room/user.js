@@ -8,7 +8,9 @@ user_pref("browser.download.always_ask_before_handling_new_types", false);
 user_pref("browser.download.start_downloads_in_tmp_dir", false);
 user_pref("browser.download.open_pdf_attachments_inline", false);
 
-// Any program of the person's can change the network's settings, so nothing goes unencrypted
+// Any program of the person's can change the network's settings, so nothing goes unencrypted by itself. Firefox's page about a site
+// with no HTTPS keeps its button to go on, and no setting takes it away (looked for on 2026-12-31): the panel's own addresses are all
+// https, and the manual says not to press it
 user_pref("dom.security.https_only_mode", true);
 // And no button leads past a wrong certificate or a site known to be dangerous
 user_pref("security.certerror.hideAddException", true);

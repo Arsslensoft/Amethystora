@@ -54,6 +54,9 @@ afresh() {
 }
 cleanup() {
     exec 7>&-
+    [[ -z "${SLY:-}" ]] || kill "${SLY}" 2>/dev/null
+    [[ -z "${LISTENER:-}" ]] || kill "${LISTENER}" 2>/dev/null
+    [[ -z "${BLUEZ:-}" ]] || kill "${BLUEZ}" 2>/dev/null
     systemctl stop "${SERVICE}" 2>/dev/null
     rm -rf "${WORK}" "${HOME_DIR}/vmlab-export.csv"
 }
@@ -66,6 +69,17 @@ python3 "${SUITES}/keys.py" - <"${WORK}/keys" &
 exec 7>"${WORK}/keys"
 keyboard_there() { grep -qs vmlab /sys/devices/virtual/input/input*/name; }
 wait_for 30 keyboard_there
+# And one that says it has none of the keys a keyboard is known by, as a program that wants to pass unseen would make it
+python3 "${SUITES}/keys.py" --sly &
+SLY=$!
+sly_folder() { grep -lsx "vmlab sly" /sys/devices/virtual/input/input*/name | head -n 1 | xargs -r dirname; }
+sly_there() { [[ -n "$(sly_folder)" ]]; }
+wait_for 30 sly_there
+sly_silent() { [[ "$(cat "$(sly_folder)/inhibited")" == 1 ]]; }
+sly_free() { [[ "$(cat "$(sly_folder)/inhibited")" == 0 ]]; }
+# A service of the person's, as a developer's server is
+runuser -u "${TEST_USER}" -- python3 -m http.server --bind 127.0.0.1 --directory /usr/share/licenses 18848 >/dev/null 2>&1 &
+LISTENER=$!
 # The secret is made here, so that no command line and no file of the suite's has it as it is
 SECRET="vmlab$(tr -dc '[:lower:]' </dev/urandom | head -c 12)"
 BACKWARDS="$(rev <<<"${SECRET}")"
@@ -112,6 +126,7 @@ else
     not_ok "no room opened (${SAID})" "$(on_screen; ps -u "${ROOM}" -o pid,args; journalctl -u "${SERVICE}" -b --no-pager -o cat | tail -n 8)"
     finish
 fi
+if wait_for 10 sly_silent; then ok "a device that hides that it can type is silenced in the room"; else not_ok "a program's device goes on typing in the room"; fi
 # The first time it asks for a picture and a word, and Enter keeps what it proposes
 MARK="/var/lib/amethystora/safe-room/$(id -u "${TEST_USER}").json"
 if [[ ! -s "${MARK}" ]]; then
@@ -159,6 +174,49 @@ else
     not_ok "polkit gives a program in the room ${ROOMS} actions, and one of the desktop's ${THEIRS}"
 fi
 
+# reaches PID: whether a process in that one's place, network and cgroup, gets an answer of the person's service
+reaches() {
+    python3 - "$1" "$(id -u "${ROOM}")" <<'PY'
+import os, socket, sys
+pid, uid = sys.argv[1], int(sys.argv[2])
+if uid:
+    # Into the room's own group, where the limit is, and then its account
+    group = open(f"/proc/{pid}/cgroup").read().strip().split("::", 1)[1]
+    with open(f"/sys/fs/cgroup{group}/cgroup.procs", "w") as procs:
+        procs.write(str(os.getpid()))
+try:
+    socket.create_connection(("127.0.0.1", 18848), 3).close()
+except OSError:
+    sys.exit(1)
+PY
+}
+listening() { python3 -c 'import socket; socket.create_connection(("127.0.0.1", 18848), 3)' 2>/dev/null; }
+if ! wait_for 15 listening; then
+    not_ok "the person's own service does not answer even outside the room: it shows nothing"
+elif reaches "$(pgrep -u "${ROOM}" -f -- --inside | tail -n 1)"; then
+    not_ok "the room reaches a service that listens on this computer"
+else
+    ok "the room reaches no service of the person's on this computer"
+fi
+# The VM has no Bluetooth, and a name nobody holds is refused nobody: a stand-in takes BlueZ's. The person's account is the control
+python3 - >/dev/null 2>&1 <<'PY' &
+from gi.repository import Gio, GLib
+Gio.bus_own_name(Gio.BusType.SYSTEM, "org.bluez", Gio.BusNameOwnerFlags.NONE, None, None, None)
+GLib.MainLoop().run()
+PY
+BLUEZ=$!
+bluez() { runuser -u "$1" -- timeout 10 busctl --system call org.bluez / org.freedesktop.DBus.Peer Ping 2>&1; }
+if ! wait_for 15 bluez "${TEST_USER}" >/dev/null; then
+    not_ok "BlueZ's name does not answer even the person: it shows nothing"
+elif SAID="$(bluez "${ROOM}")"; then
+    not_ok "the bus lets the room's account talk to BlueZ"
+elif grep -qi 'access denied' <<<"${SAID}"; then
+    ok "the bus refuses the room BlueZ"
+else
+    not_ok "the room's call to BlueZ failed, but not because the bus refused it: ${SAID}"
+fi
+kill "${BLUEZ}" 2>/dev/null
+
 HERE="$(on_screen)"
 runuser -u "${TEST_USER}" -- timeout 5 loginctl --no-ask-password activate "${DESK}" >/dev/null 2>&1
 timeout 3 chvt "${DESK_TTY#tty}" 2>/dev/null
@@ -185,6 +243,7 @@ keys tab tab return
 if wait_for 30 desk_back; then ok "Close the room ends it, and the desktop is back"; else not_ok "the room did not close" "$(on_screen; ps -u "${ROOM}" -o pid,args)"; fi
 service_free() { [[ "$(ask '{"op":"status"}' | jq -r .busy)" == false ]]; }
 wait_for 20 service_free
+if wait_for 10 sly_free; then ok "the device it silenced is given back"; else not_ok "a device stays silenced after the room"; fi
 if [[ "$(last why) $(last offered)" == "closed 300" ]]; then ok "...and the page on the desktop is told so"; else not_ok "the service says $(ask '{"op":"status"}')"; fi
 LOGIN='{"title":"x","username":"x","address":"https://x.example","password":"x"}'
 if [[ "$(vault "{\"v\":1,\"op\":\"offer-put\",\"part\":0,\"last\":true,\"logins\":[${LOGIN}]}")" == *'"ok":true'* ]] || ! offered 300; then
