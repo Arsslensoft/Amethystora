@@ -10,11 +10,13 @@ Open **Safe Room** in the app grid, or type `ame security safe-room`.
 
 1. **Pick the manager you are moving from** and press **Open the safe room**. Your screen changes to the room.
 2. **The first time, pick a picture and a word.** The real room shows them every time. A program that only pretends to be the
-   room cannot know them: if they are missing or wrong, type nothing.
+   room cannot know them: if they are missing or wrong, or you are asked to pick them again, type nothing. If somebody has seen them,
+   `ame security safe-room new-picture` forgets them, and the next room asks for others.
 3. **Sign in to the old manager** in the browser and export as CSV. The panel on the left shows the file and how many logins
    are in it.
 4. **Press Send to the Vault**, then **Close the room**.
-5. **Accept them in the Vault**, which shows their names first. You have ten minutes from when you sent them. Logins you have
+5. **Accept them in the Vault**, which shows the site and the name of each first. Look at the sites: a file that a program swapped for
+   yours would name others. You have ten minutes from when you sent them. Logins you have
    already are not added twice.
 
 Keep your old account until you have checked the new one. The panel names what stays out of the Vault (cards, identities,
@@ -49,13 +51,18 @@ It cannot protect you from:
 
 - **a program that already runs as root**, or that can become root. An account in the `docker` group is warned before a room opens;
 - **something that reads your keyboard itself**: an account in the `input` group is warned too, and so are you when a program
-  has made a keyboard of its own, as programs that change keys do;
-- **a camera, or a device on the keyboard's cable**;
+  has made a keyboard of its own, as programs that change keys do. Other devices that programs made, a headset's buttons among them, do
+  nothing while a room is open;
+- **a keyboard somebody else connects**, over Bluetooth for example: the panel tells you when one is connected while the room is open;
+- **a camera, a microphone, or a device on the keyboard's cable**;
 - **the password manager**, or a copy of the export you saved outside the room.
 
 [Ask before connect](outbound.md) does not ask about the room's browser. Firefox contacts the sites you open, Google for its
 lists of dangerous sites, and Mozilla for its lists of bad certificates and its own settings. It compares the sites you open
 with those lists on your computer.
+
+The room reaches the internet and your local network, but no service on this computer itself, such as a password manager you run
+at `localhost`. If Firefox says that a site has no secure connection, do not press the button that goes on to it.
 
 ## When it closes by itself
 
