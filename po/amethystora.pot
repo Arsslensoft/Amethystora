@@ -19362,6 +19362,18 @@ msgid "A program calling itself $(program) asks to connect Amethystora Vault to 
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to connect Amethystora Vault to “$(item)”, which was restored from a backup, and to accept an older sign-in from it. Allow this only if you, or the person who runs this server, restored it. If someone is pretending to be your server, this makes your password easier to attack."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to connect Amethystora Vault to “$(item)” and to forget which server that address was. Allow this only if you, or the person who runs this server, set it up again."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to connect Amethystora Vault to “$(item)” and to accept older keys for this account than the vault has seen. Allow this only if you, or the person who runs this server, restored it from a backup. Keys that were replaced come back into use."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program) asks to stop syncing Amethystora Vault with its server."
 msgstr ""
 
@@ -19808,6 +19820,51 @@ msgid "This server checks new devices, and sent a code to the account's email. C
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+#, python-brace-format
+msgid "This vault is connected to {account}. For another account, disconnect first."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The Secret Key may be the wrong one, or may have been replaced on another device."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "If your account has a Secret Key, it is needed too."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Leave empty to use the one this vault keeps."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Secret Key, if your account has one. It's in your Recovery Kit or in Klavidor on another device: "
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The vault service that is running is older than this command and would leave the Secret Key out, so nothing was sent. Restart the computer and try again."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "This server was set up again: type yes if you, or the person who runs it, did that, or press Enter to stop: "
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Only continue if you, or the person who runs this server, restored it. If someone is pretending to be your server, continuing makes your password easier to attack."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Server was restored: type yes if it was, or press Enter to stop: "
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Only continue if you know this server was restored from a backup: ask whoever runs it. Going on trusts the older keys again, also ones that were replaced because somebody else got them."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Go on with the older keys: type yes to do that, or press Enter to stop: "
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "Connected. While the vault is open, it and the account keep each other up to date."
 msgstr ""
 
@@ -20045,6 +20102,46 @@ msgstr ""
 #: usr/share/amethystora/just/vault.just
 #, sh-format
 msgid "This account's key is made with only ${m} MiB and ${n} passes, which is less than Kemlock's default."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "That is not a Secret Key. Check it against your Recovery Kit and type it again."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "This is a Klavidor account that uses a Secret Key, not an old Vaultwarden server. Nothing was sent."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "This vault has used a Secret Key for this account, so it is needed again. It's in your Recovery Kit or in Klavidor on another device. Run this again in a terminal and type it when asked. If the account no longer has one, add one in the web vault first."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "This server is not the one this vault signed in to before: its identity has changed, so the vault stopped. If you, or the person who runs it, set it up again, choose This server was set up again."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "This server offers only an older sign-in than this vault used for this account. If it was just restored from a backup, choose Server was restored."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Wrong email or password. If your server was just restored from a backup, choose Server was restored."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The server's sign-in keys changed. Try again in a few minutes."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The server refused this computer's second key. Connect to the server again to sign in with new keys."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The server handed out older keys for this account than this vault has seen, so nothing was opened. Check with whoever runs the server."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The server takes only signed changes, and refused one of the vault's. Ask whoever runs the server."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
