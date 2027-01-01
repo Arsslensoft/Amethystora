@@ -56,6 +56,7 @@ cleanup() {
     exec 7>&-
     [[ -z "${SLY:-}" ]] || kill "${SLY}" 2>/dev/null
     [[ -z "${LISTENER:-}" ]] || kill "${LISTENER}" 2>/dev/null
+    [[ -z "${BLUEZ:-}" ]] || kill "${BLUEZ}" 2>/dev/null
     systemctl stop "${SERVICE}" 2>/dev/null
     rm -rf "${WORK}" "${HOME_DIR}/vmlab-export.csv"
 }
@@ -197,11 +198,24 @@ elif reaches "$(pgrep -u "${ROOM}" -f -- --inside | tail -n 1)"; then
 else
     ok "the room reaches no service of the person's on this computer"
 fi
-if runuser -u "${ROOM}" -- busctl --system call org.bluez / org.freedesktop.DBus.ObjectManager GetManagedObjects 2>&1 | grep -qi 'denied\|not permitted'; then
+# The VM has no Bluetooth, and a name nobody holds is refused nobody: a stand-in takes BlueZ's. The person's account is the control
+python3 - >/dev/null 2>&1 <<'PY' &
+from gi.repository import Gio, GLib
+Gio.bus_own_name(Gio.BusType.SYSTEM, "org.bluez", Gio.BusNameOwnerFlags.NONE, None, None, None)
+GLib.MainLoop().run()
+PY
+BLUEZ=$!
+bluez() { runuser -u "$1" -- timeout 10 busctl --system call org.bluez / org.freedesktop.DBus.Peer Ping 2>&1; }
+if ! wait_for 15 bluez "${TEST_USER}" >/dev/null; then
+    not_ok "BlueZ's name does not answer even the person: it shows nothing"
+elif SAID="$(bluez "${ROOM}")"; then
+    not_ok "the bus lets the room's account talk to BlueZ"
+elif grep -qi 'access denied' <<<"${SAID}"; then
     ok "the bus refuses the room BlueZ"
 else
-    not_ok "the bus lets the room's account talk to BlueZ"
+    not_ok "the room's call to BlueZ failed, but not because the bus refused it: ${SAID}"
 fi
+kill "${BLUEZ}" 2>/dev/null
 
 HERE="$(on_screen)"
 runuser -u "${TEST_USER}" -- timeout 5 loginctl --no-ask-password activate "${DESK}" >/dev/null 2>&1
